@@ -60,7 +60,7 @@ export function createApp({ env, repositories, providerRegistry, clock = Date.no
     circuitBreakers: health.snapshot(),
   })));
   app.route('/', openApiRoutes());
-  app.route('/api/v1', apiV1Routes(messages, security, delivery, env.DELIVERY_WEBHOOK_SECRET));
+  app.route('/api/v1', apiV1Routes(messages, security, delivery, env.DELIVERY_WEBHOOK_SECRET, env));
   app.get('/admin', serveAdminPage);
   app.get('/admin/', serveAdminPage);
   app.route('/api/admin', adminRoutes({ env, repositories, registry, messages, health, clock }));

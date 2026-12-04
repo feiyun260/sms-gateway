@@ -24,11 +24,11 @@ test('signed admin cookies are HttpOnly, reject tampering and expire', () => {
   assert.equal(service.login('example-admin', 'incorrect', true), undefined);
   const cookie = service.login('example-admin', 'example-password', true);
   assert.ok(cookie);
-  assert.match(cookie, /; HttpOnly; SameSite=Strict; Secure$/);
+  assert.match(cookie, /; HttpOnly; SameSite=Lax; Secure$/);
   const pair = cookie.split(';')[0];
   assert.equal(service.parseCookie(`unrelated=1; ${pair}`)?.username, 'example-admin');
   assert.equal(service.parseCookie(`${pair}0`), undefined);
-  assert.match(service.clearCookie(true), /Max-Age=0; HttpOnly; SameSite=Strict; Secure$/);
+  assert.match(service.clearCookie(true), /Max-Age=0; HttpOnly; SameSite=Lax; Secure$/);
   now = 60 * 60 * 1000;
   assert.equal(service.parseCookie(pair), undefined);
 });

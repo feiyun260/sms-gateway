@@ -77,6 +77,6 @@ export class AdminSessionService {
   }
 
   private serializeCookie(token: string, maxAge: number, secure: boolean): string {
-    return `${cookieName}=${token}; Path=/; Max-Age=${maxAge}; HttpOnly; SameSite=Strict${secure ? '; Secure' : ''}`;
+    return `${cookieName}=${token}; Path=/; Max-Age=${maxAge}; HttpOnly; SameSite=Lax${secure ? '; Secure' : ''}`;
   }
 }

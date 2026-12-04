@@ -11,8 +11,6 @@ import type { FixedWindowRateLimiter } from './rate-limiter.ts';
 import type { SecurityService } from './security-service.ts';
 import type { TemplateService } from './template-service.ts';
 
-export { requestStatuses } from '../repositories/types.ts';
-
 interface Dependencies {
   env: AppEnv;
   repositories: GatewayRepositories;
@@ -125,7 +123,7 @@ export class MessageService {
 
     let result: ProviderSubmitResult;
     try {
-      if (mobile.startsWith('+') && !provider.capabilities.supportsInternational) {
+      if (mobile.startsWith('+') && !/^\+861[3-9]\d{9}$/.test(mobile) && !provider.capabilities.supportsInternational) {
         throw clientError(400, 'INTERNATIONAL_NOT_SUPPORTED', 'Provider does not support international numbers');
       }
       const rendered = templates.render(template, vars);
@@ -154,10 +152,11 @@ export class MessageService {
       errorMessage: error?.message ?? null,
       updatedAt: new Date(clock()),
     } as const;
+    await repositories.requestRepository.update(requestId, changes);
     try {
       await this.audit(requestId, provider.name, result);
-    } finally {
-      await repositories.requestRepository.update(requestId, changes);
+    } catch (auditError) {
+      console.error(JSON.stringify({ level: 'error', event: 'message_audit_persistence_failed', requestId, providerName: provider.name, error: String(auditError) }));
     }
     if (error) {
       throw error;
@@ -168,9 +167,6 @@ export class MessageService {
   private replay(row: MessageRequest, appId: string, hash: string) {
     if (row.appId !== appId || row.requestHash !== hash) {
       throw clientError(409, 'REQUEST_DUPLICATED', 'The request ID is already in use');
-    }
-    if (row.providerName) {
-      this.deps.health.check(row.providerName, row.templateCode);
     }
     return replayResult(row);
   }

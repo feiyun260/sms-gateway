@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
 import type { RequestContext } from '../middlewares/request-context.ts';
-import { requestStatuses } from '../services/message-service.ts';
+import { requestStatuses } from '../repositories/types.ts';
 import { queryRequestSchema, sendRequestSchema } from '../services/security-service.ts';
 import { identifierSchema } from '../utils/validation.ts';
 

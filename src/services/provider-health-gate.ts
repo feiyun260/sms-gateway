@@ -89,7 +89,10 @@ export class ProviderHealthGate {
             Object.assign(circuit, newCircuit(), { generation: generation + 1 });
           }
         }
-        if (initialTemplate?.openUntil === null && initialTemplate.failures.length === 0) {
+        if (initialTemplate !== undefined
+          && channel.templates.get(templateCode) === initialTemplate
+          && initialTemplate.openUntil === null
+          && initialTemplate.failures.length === 0) {
           channel.templates.delete(templateCode);
         }
         return;

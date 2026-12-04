@@ -235,7 +235,7 @@ export function adminRoutes({ env, repositories, registry, messages, health, clo
     if (!cookie || !session) {
       throw unauthorized();
     }
-    context.header('Set-Cookie', cookie.replace('; SameSite=Strict', '; SameSite=Lax'));
+    context.header('Set-Cookie', cookie);
     return context.json({ ok: true, data: publicSession(session) });
   });
 
@@ -248,7 +248,7 @@ export function adminRoutes({ env, repositories, registry, messages, health, clo
     }
     revoked.set(id, expiresAt);
     const secure = env.NODE_ENV === 'production' || requestOrigin(context, env.TRUST_PROXY).protocol === 'https:';
-    context.header('Set-Cookie', sessions.clearCookie(secure).replace('; SameSite=Strict', '; SameSite=Lax'));
+    context.header('Set-Cookie', sessions.clearCookie(secure));
     return context.json({ ok: true });
   });
 
@@ -314,12 +314,15 @@ export function adminRoutes({ env, repositories, registry, messages, health, clo
       deliveryReportRepository.findLatestByRequestId(requestId),
       partnerRepository.listAll(),
     ]);
-    const redact = redactText(secrets(partners), row.mobile);
+    const variableValues = Object.values(row.varsJson).map(String).filter(Boolean);
+    const redact = redactText([...secrets(partners), ...variableValues], row.mobile);
+    const content = redact(row.renderedContent);
     return context.json({
       ok: true,
       data: {
         ...publicMessage(row, redact),
-        renderedContent: redact(row.renderedContent),
+        contentLength: row.renderedContent?.length ?? null,
+        contentPreview: content,
         attempts: attempts.map((attempt) => ({
           attemptNo: attempt.attemptNo,
           providerName: redact(attempt.providerName),
@@ -351,9 +354,10 @@ export function adminRoutes({ env, repositories, registry, messages, health, clo
 
   routes.get('/config', async (context) => {
     const [partners, templates] = await Promise.all([partnerRepository.listAll(), templateRepository.listAll()]);
+    const redact = redactText(secrets(partners));
     const data = {
       apps: partners.map(({ appId, appName, defaultProvider, status, allowlistIps, remark }) => ({
-        appId, appName, defaultProvider, status, allowlistIps, remark,
+        appId, appName, defaultProvider, status, allowlistIps, remark: redact(remark),
       })),
       templates: templates.map(({
         templateCode, templateName, contentPattern, signName, signatureMode, providerName, varsSchema, status,

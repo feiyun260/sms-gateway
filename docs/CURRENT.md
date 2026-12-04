@@ -9,7 +9,7 @@
 - `POST /api/v1/messages/send`：JSON 对象需提供 `appId`、`timestamp`（整数 Unix **秒**）、`nonce`、`requestId`、`templateCode`、`mobile`、`vars`、`signature`；可选 `provider`。`vars` 是字符串、数字或布尔值的键值对象。通道优先级：请求 → 模板 → 应用 → `SMS_PROVIDER`；未注册的通道不自动降级。
 - `GET /api/v1/messages/:requestId`：用 `X-App-Id`、`X-Timestamp`、`X-Nonce`、`X-Signature` 鉴权，只能查询本应用记录并返回最新可用回执。返回 `404` 不区分不存在和归属其他应用。
 - `POST /api/v1/webhooks/delivery/:provider` 接受 `application/json` 和 `application/x-www-form-urlencoded`。适配器收到原始正文与解析结果，表单字段以字符串传入。网关按通道和厂商请求号定位原请求，再比对手机号，并返回 `received`、`upserted`、`unmatched`。比对时忽略空白和短横线，大陆手机号的本地格式、`+86` 和 `86` 格式等价，国际号码带 `+` 和纯数字的格式等价。
-- 配置 `DELIVERY_WEBHOOK_SECRET` 后，所有回执必须通过令牌校验，缺失或错误时返回 `401 INVALID_WEBHOOK_TOKEN`。优先使用 `x-webhook-token` 请求头，未提供请求头时读取 `?token=`。优先使用请求头，查询参数可能进入反向代理访问日志。
+- 配置 `DELIVERY_WEBHOOK_SECRET` 后，所有回执必须通过令牌校验，缺失或错误时返回 `401 INVALID_WEBHOOK_TOKEN`。生产环境未配置该密钥时，仅配置 `TWILIO_WEBHOOK_URL` 的 Twilio 可依赖 `X-Twilio-Signature` 验签；其他通道回执入口返回 `503 WEBHOOK_AUTH_REQUIRED` 且不写入回执。优先使用 `x-webhook-token` 请求头，未提供请求头时读取 `?token=`。优先使用请求头，查询参数可能进入反向代理访问日志。
 - 配置 `TWILIO_WEBHOOK_URL` 后，Twilio 回调还必须通过 `X-Twilio-Signature` 校验。若 Twilio 通过查询参数传送令牌，应将参数包含在 `TWILIO_WEBHOOK_URL` 的完整公开 URL 中，使验签使用与 Twilio 一致的 URL。
 - 开发用 `mock` 接受 JSON 数组，每项含 `providerRequestId`、`phone`、`deliveryStatus`（`delivered` / `failed` / `pending`）。可选 `receiveTime`（ISO 8601）、`smsCount`、`diffStatus`。模拟适配器不做厂商验签，生产默认不注册。
 - `GET /healthz`：保留 M1 的 `ok`、`status`、`storageDriver`、`defaultProvider`，新增 `providers` 和 `circuitBreakers`，不逐次探测数据库或供应商。
@@ -18,9 +18,10 @@
 - `/api/admin/*`：管理看板接口（除 `POST /api/admin/auth/login` 外均须携带有效 `HttpOnly` 签名会话 Cookie，写操作校验同源 `Origin` / `Referer` 防 CSRF，绝不返回 `appSecret` 或明文手机号）：
   - `POST /api/admin/auth/login`、`POST /api/admin/auth/logout`、`GET /api/admin/auth/me`
   - `GET /api/admin/overview?hours=24|168|720`（总览 KPI、按应用汇总、Top 错误、失败模板、各通道健康与熔断快照）
-  - `GET /api/admin/messages`、`GET /api/admin/messages/:requestId`（脱敏 `mobileMasked` 审计检索与单条尝试/日志/回执详情）
+  - `GET /api/admin/messages`、`GET /api/admin/messages/:requestId`（脱敏 `mobileMasked` 审计检索；详情只展示擦除请求变量、手机号及密钥后的内容预览与原文字符长度，不回显模板变量明文）
   - `GET /api/admin/config`（接入应用与模板只读视图，不含密钥）
   - `POST /api/admin/providers/:name/pause`（人工暂停或恢复指定通道；进程内状态）
+  - 登出撤销、登录限流、通道暂停和熔断/限流均为进程内状态；Cookie 使用 `SameSite=Lax`。浏览器写操作校验同源 `Origin` / `Referer` / `Sec-Fetch-Site`；没有浏览器来源头的直连测试客户端按 Cookie 鉴权放行。
   - `POST /api/admin/test-send`（非生产环境管理员在线联调发信，完整走模板渲染、熔断与审计；`NODE_ENV=production` 自动禁用）
 
 ### 签名、幂等与状态
@@ -29,9 +30,9 @@
 
 应用须启用且匹配已配置的 IP 白名单；允许精确 IP、全匹配 `*` 和 IPv4 整段通配（如 `192.0.2.*`）。`timestamp` 与当前 Unix 秒之差须在 `SIGNATURE_WINDOW_SECONDS` 内（含边界）。网关在 HMAC 验证通过后才原子认领 nonce；发信和查单共用应用级 nonce 空间，每次请求均须使用新 nonce。
 
-`requestId` 在网关全局唯一。通过鉴权并经通道闸门后，同应用用新 nonce 和有效时间戳重发同业务内容，不重复提交。业务哈希为 `appId`、`templateCode`、`mobile`、`vars` 和可选 `provider` 的规范 JSON 的 SHA-256；时间戳、nonce、签名不影响哈希。不同内容或不同应用重复占用单号返回 `409 REQUEST_DUPLICATED`。成功或回放成功为 HTTP 200 / `accepted`，处理中回放为 HTTP 202 / `PENDING`，此前失败回放为 HTTP 409 / `PREVIOUS_FAILURE`，不触发再次发送。供应商接收不等于终端送达，终端状态以查单回执为准。
+`requestId` 在网关全局唯一。通过鉴权并经通道闸门后，同应用用新 nonce 和有效时间戳重发同业务内容，不重复提交。业务哈希为 `appId`、`templateCode`、`mobile`、`vars` 和可选 `provider` 的规范 JSON 的 SHA-256；时间戳、nonce、签名不影响哈希。不同内容或不同应用重复占用单号返回 `409 REQUEST_DUPLICATED`。幂等重放直接返回历史落库结果，不受后续熔断或暂停影响；供应商受理后先将真实终态写入主表，再写次要审计，未知中断状态通过查单与回执收敛，不自动重发。成功或回放成功为 HTTP 200 / `accepted`，处理中回放为 HTTP 202 / `PENDING`，此前失败回放为 HTTP 409 / `PREVIOUS_FAILURE`，不触发再次发送。供应商接收不等于终端送达，终端状态以查单回执为准。
 
-成功响应包含 `{ ok: true, code, requestId, data }`，错误为 `{ ok: false, code, message, requestId, retryable?, action?, retryAfterSeconds?, data? }`，其中顶层 `requestId` 为 HTTP 追踪 ID（也由 `X-Request-Id` 返回），业务单号在 `data.requestId`。如返回 `Retry-After`，值为整秒。收到 `WAIT_AND_QUERY` 或 `PAUSE_AND_POLL` 时先查单，不要换新单号盲目重发。
+生产环境所有已配置的出站通道端点及 Webhook URL 必须使用 HTTPS；非生产环境允许 HTTP。成功响应包含 `{ ok: true, code, requestId, data }`，错误为 `{ ok: false, code, message, requestId, retryable?, action?, retryAfterSeconds?, data? }`，其中顶层 `requestId` 为 HTTP 追踪 ID（也由 `X-Request-Id` 返回），业务单号在 `data.requestId`。如返回 `Retry-After`，值为整秒。收到 `WAIT_AND_QUERY` 或 `PAUSE_AND_POLL` 时先查单，不要换新单号盲目重发。
 
 ### 风控与模板
 

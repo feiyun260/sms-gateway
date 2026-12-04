@@ -5,6 +5,7 @@ import { bodyLimit } from 'hono/body-limit';
 import type { RequestContext } from '../middlewares/request-context.ts';
 import type { DeliveryReportService } from '../services/delivery-report-service.ts';
 import type { MessageService } from '../services/message-service.ts';
+import type { AppEnv } from '../config/env.ts';
 import type { SecurityService } from '../services/security-service.ts';
 import { clientError } from '../utils/app-error.ts';
 
@@ -29,6 +30,7 @@ export function apiV1Routes(
   security: SecurityService,
   delivery: DeliveryReportService,
   webhookSecret?: string,
+  env?: AppEnv,
 ) {
   const router = new Hono<RequestContext>();
   const expectedToken = webhookSecret ? tokenDigest(webhookSecret) : undefined;
@@ -54,6 +56,12 @@ export function apiV1Routes(
   });
 
   router.post('/webhooks/delivery/:provider', async (context) => {
+    const providerName = context.req.param('provider');
+    const provider = delivery.getWebhookProvider(providerName);
+    if (env?.NODE_ENV === 'production' && !expectedToken
+      && !(provider.name === 'twilio' && Boolean(env.TWILIO_WEBHOOK_URL))) {
+      throw clientError(503, 'WEBHOOK_AUTH_REQUIRED', 'Delivery webhook authentication is required');
+    }
     if (expectedToken) {
       const token = context.req.header('x-webhook-token') ?? context.req.query('token');
       if (token === undefined || !timingSafeEqual(tokenDigest(token), expectedToken)) {

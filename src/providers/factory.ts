@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import type { AppEnv } from '../config/env.ts';
-import { isPlaceholder, providerNames } from '../config/env.ts';
+import { providerNames } from '../config/env.ts';
+import { assertProviderEndpointSafety, providerEnvValue } from '../config/provider-env.ts';
 import { AliyunSmsProvider } from './aliyun/adapter.ts';
 import { AwsSnsSmsProvider } from './aws-sns/adapter.ts';
 import { ChuanglanSmsProvider } from './chuanglan/adapter.ts';
@@ -71,13 +72,10 @@ function parseWebhookConfig(raw: string): WebhookProviderConfig | undefined {
 }
 
 function prepareProvider(env: AppEnv, channel: Channel, clock?: () => number): () => SmsProvider {
+  assertProviderEndpointSafety(env);
   const http = { timeoutMs: env.PROVIDER_TIMEOUT_MS, clock };
   const value = (key: StringEnvKey) => {
-    const configured = env[key];
-    if (!configured?.trim() || (env.NODE_ENV === 'production' && isPlaceholder(configured))) {
-      return undefined;
-    }
-    return configured;
+    return providerEnvValue(env, key);
   };
   const required = <Key extends StringEnvKey>(...keys: Key[]): Record<Key, string> => {
     const values: Partial<Record<Key, string>> = {};

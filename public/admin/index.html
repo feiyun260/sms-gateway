@@ -699,7 +699,8 @@
         const receipt = data.delivery ? codeBlock(data.delivery) : node('p', '尚未收到回执。', 'quiet');
         body.replaceChildren(
           fields,
-          detailSection('渲染内容', codeBlock(data.renderedContent ?? '尚未渲染。')),
+          detailSection('内容预览（变量已脱敏）', codeBlock(data.contentPreview ?? '尚未渲染。')),
+          detailSection('字符长度', escapeHtml(data.contentLength === null ? '—' : String(data.contentLength))),
           detailSection('发送尝试', ...(attempts.length ? attempts : [node('p', '没有发送尝试。', 'quiet')])),
           detailSection('通道响应（脱敏）', ...(logs.length ? logs : [node('p', '没有通道响应。', 'quiet')])),
           detailSection('最新送达回执', receipt),

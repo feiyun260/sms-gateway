@@ -215,7 +215,8 @@ test('filters and masks message audit records, attempts, provider logs, and deli
   assertRedacted(text);
   const { data } = JSON.parse(text);
   assert.equal(data.mobileMasked, '138****8000');
-  assert.equal(data.renderedContent, 'Your verification code is 0000');
+  assert.equal(data.contentLength, 'Your verification code is 0000'.length);
+  assert.equal(data.contentPreview, 'Your verification code is [REDACTED]');
   assert.equal(data.attempts[0].resultStatus, 'accepted');
   assert.equal(data.providerResponseLogs[0].httpStatus, 200);
   assert.equal(data.providerResponseLogs[0].responseBody.providerRequestId, data.providerRequestId);

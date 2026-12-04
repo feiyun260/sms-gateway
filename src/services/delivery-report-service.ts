@@ -38,6 +38,10 @@ export class DeliveryReportService {
     return { received: reports.length, upserted, unmatched: reports.length - upserted };
   }
 
+  getWebhookProvider(providerName: string) {
+    return this.registry.get(identifierSchema.parse(providerName));
+  }
+
   async handleWebhook(providerName: string, input: ProviderWebhookInput) {
     const provider = this.registry.get(identifierSchema.parse(providerName));
     if (!provider.capabilities.supportsDeliveryWebhook || !provider.parseDeliveryWebhook) {

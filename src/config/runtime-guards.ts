@@ -1,6 +1,6 @@
-import { assertDefaultProviderConfig } from '../providers/factory.ts';
 import { isPlaceholder, requirePostgresUrl } from './env.ts';
 import type { AppEnv } from './env.ts';
+import { assertProviderEndpointSafety, assertRequiredProviderEnv } from './provider-env.ts';
 
 function isUnsafe(value: string, minimumLength: number): boolean {
   return value.trim().length < minimumLength || isPlaceholder(value);
@@ -24,5 +24,6 @@ export function assertRuntimeSafety(env: AppEnv): void {
   if (env.STORAGE_DRIVER === 'postgres') {
     requirePostgresUrl(env.DATABASE_URL);
   }
-  assertDefaultProviderConfig(env);
+  assertProviderEndpointSafety(env);
+  assertRequiredProviderEnv(env);
 }

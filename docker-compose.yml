@@ -6,8 +6,9 @@ services:
       - path: .env
         required: false
     environment:
-      # For production set NODE_ENV=production, select a real SMS provider with
-      # its credentials, turn off demo data and set strong admin credentials.
+      # Quick-start defaults to development; before production, switch to
+      # NODE_ENV=production and replace demo channels and credentials with real,
+      # secured values.
       NODE_ENV: ${NODE_ENV:-development}
       HOST: 0.0.0.0
       PORT: ${PORT:-3000}
