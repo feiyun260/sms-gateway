@@ -18,6 +18,7 @@ import type {
   SmsProvider,
 } from '../types.ts';
 
+const MAX_PG_INT = 2_147_483_647;
 const md5 = (value: string) => createHash('md5').update(value).digest('hex');
 const unknown = (code = 'PROVIDER_UNKNOWN'): ProviderFailure => ({
   code,
@@ -51,7 +52,7 @@ function report(input: unknown): ProviderDeliveryReportItem {
   const deliveryStatus = key ? deliveryCodes[key] : null;
   const receiveTime = reportDate(row?.receiveTime),
     count = Number(text(row?.smsCount));
-  const smsCount = Number.isSafeInteger(count) && count > 0 ? count : 1;
+  const smsCount = Number.isSafeInteger(count) && count > 0 && count <= MAX_PG_INT ? count : 1;
   const diffStatus = Array.isArray(row?.diffStatus)
     ? row.diffStatus.map(deliveryCode).filter((s): s is string => s !== null)
     : [];

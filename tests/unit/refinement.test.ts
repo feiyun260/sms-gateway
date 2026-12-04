@@ -81,3 +81,45 @@ test('production TRUST_PROXY fails closed with 403 even when PROXY_SHARED_SECRET
  });
  assert.equal(res.status, 403);
 });
+
+test('out-of-range smsCount exceeding 32-bit integer is clamped safely in IT1688 and inbox receive', async () => {
+ const { It1688SmsProvider } = await import('../../src/providers/it1688/adapter.ts');
+ const provider = new It1688SmsProvider({
+  username: 'fixture',
+  password: 'fixture',
+  baseUrl: 'https://example.invalid',
+  clock: () => 1,
+  fetchImpl: async () => new Response('{"code":0,"data":[{"msgId":"m-overflow","phone":"13800138000","status":"DELIVRD","smsCount":3000000000}]}'),
+ });
+ const pulled = await provider.pullRawDeliveryReports();
+ assert.equal(pulled[0].smsCount, 1);
+
+ const { createSqliteRepositories } = await import('../../src/repositories/drizzle/sqlite.ts');
+ const { DatabaseSync } = await import('node:sqlite');
+ const { mkdtemp, rm } = await import('node:fs/promises');
+ const { join } = await import('node:path');
+ const { tmpdir } = await import('node:os');
+ const dir = await mkdtemp(join(tmpdir(), 'gateway-smscount-'));
+ const path = join(dir, 'count.db');
+ try {
+  const storage = await createSqliteRepositories({ path, seed: false });
+  const registry = new ProviderRegistry().register(new MockSmsProvider());
+  const service = new DeliveryReportService(storage.repositories, registry);
+  await service.receive('mock', [{
+   providerRequestId: 'req-overflow-1',
+   phoneRaw: '13800138000',
+   deliveryStatus: 'delivered',
+   receiveTime: null,
+   smsCount: 3_000_000_000,
+   diffStatus: [],
+   rawSummary: { status: 'DELIVRD' },
+   parseStatus: 'parsed',
+  }]);
+  await storage.close();
+  const db = new DatabaseSync(path, { readOnly: true });
+  try {
+   const row = db.prepare('SELECT sms_count FROM delivery_report_inbox').get() as { sms_count: number };
+   assert.equal(row.sms_count, 1);
+  } finally { db.close(); }
+ } finally { await rm(dir, { recursive: true, force: true }); }
+});

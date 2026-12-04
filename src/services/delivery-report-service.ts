@@ -11,6 +11,12 @@ import { maskMobile } from '../utils/masking.ts';
 import { normalizePhone } from '../utils/phone.ts';
 import { identifierSchema } from '../utils/validation.ts';
 
+const MAX_PG_INT = 2_147_483_647;
+
+function safeSmsCount(value: number): number {
+  return Number.isSafeInteger(value) && value > 0 && value <= MAX_PG_INT ? value : 1;
+}
+
 function safeInboxSummary(summary: Record<string, unknown>, diffStatus: string[]): Record<string, unknown> {
   const result: Record<string, unknown> = {};
   if (Object.hasOwn(summary, 'status')) {
@@ -73,7 +79,7 @@ export class DeliveryReportService {
         phoneMasked: maskMobile(phoneNormalized ? `+${phoneNormalized}` : ''),
         deliveryStatus: r.deliveryStatus,
         receiveTime: r.receiveTime,
-        smsCount: r.smsCount,
+        smsCount: safeSmsCount(r.smsCount),
         rawSummary: safeInboxSummary(r.rawSummary, r.diffStatus),
         matchStatus:
           r.parseStatus === 'parsed'

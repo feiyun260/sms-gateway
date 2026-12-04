@@ -11,7 +11,9 @@ interface Row {
 }
 type Param = string | number | null;
 type Statement = { sql: string; params: Param[] };
-type Program<T> = Generator<Statement, T, Row[]>;
+type SavepointStep = { savepoint: string; program: Program<unknown> };
+type Step = Statement | SavepointStep;
+type Program<T> = Generator<Step, T, any>;
 type Transaction = <T>(program: Program<T>) => Promise<T>;
 type Repos = Pick<GatewayRepositories, 'inboxRepository' | 'pullStateRepository'>;
 const SAFE_ERROR_NAMES = new Set([
@@ -66,12 +68,12 @@ function repositories(pg: boolean, tx: Transaction): Repos {
   function* reconcile(r: Row): Program<Decision> {
     const name = String(r.provider_name),
       id = String(r.provider_request_id);
-    const rows = yield q(
+    const rows = (yield q(
       'SELECT request_id,mobile FROM message_requests WHERE provider_name=? AND provider_request_id=?',
       name,
       id,
-    );
-    const candidates = new Map(
+    )) as Row[];
+    const candidates = new Map<string, Parent>(
       rows.map((p) => [String(p.request_id), { requestId: String(p.request_id), mobile: String(p.mobile) }]),
     );
     const parent = selectParent([...candidates.values()], r.phone_normalized as string | null);
@@ -143,20 +145,22 @@ function repositories(pg: boolean, tx: Transaction): Repos {
             const states: MatchStatus[] = [];
             for (const [i, r] of rows.entries()) {
               const sp = `sp_item_${i}`;
-              yield q(`SAVEPOINT ${sp}`);
               try {
-                const decision = yield* reconcile(r);
-                yield q(
-                  'UPDATE delivery_report_inbox SET match_status=?,matched_request_id=? WHERE id=?',
-                  decision.status,
-                  decision.requestId,
-                  Number(r.id),
-                );
-                yield q(`RELEASE SAVEPOINT ${sp}`);
-                states.push(decision.status);
+                const status = (yield {
+                  savepoint: sp,
+                  program: (function* (): Program<MatchStatus> {
+                    const decision = yield* reconcile(r);
+                    yield q(
+                      'UPDATE delivery_report_inbox SET match_status=?,matched_request_id=? WHERE id=?',
+                      decision.status,
+                      decision.requestId,
+                      Number(r.id),
+                    );
+                    return decision.status;
+                  })(),
+                }) as MatchStatus;
+                states.push(status);
               } catch (error) {
-                yield q(`ROLLBACK TO SAVEPOINT ${sp}`);
-                yield q(`RELEASE SAVEPOINT ${sp}`);
                 yield q(
                   "UPDATE delivery_report_inbox SET match_status='error',matched_request_id=NULL WHERE id=?",
                   Number(r.id),
@@ -222,42 +226,65 @@ function repositories(pg: boolean, tx: Transaction): Repos {
 }
 
 export function sqliteDeliveryRepositories(db: DatabaseSync, begin: <T>(fn: () => T) => T): Repos {
-  return repositories(false, async (program) =>
-    begin(() => {
-      let step = program.next();
-      while (!step.done) {
-        let rows: Row[];
-        try {
-          rows = db.prepare(step.value.sql).all(...step.value.params);
-        } catch (error) {
-          step = program.throw(error);
-          continue;
+  function runSync<T>(program: Program<T>): T {
+    let step = program.next();
+    while (!step.done) {
+      let value: unknown;
+      try {
+        if ('savepoint' in step.value) {
+          const sp = step.value.savepoint;
+          db.exec(`SAVEPOINT ${sp}`);
+          try {
+            value = runSync(step.value.program);
+            db.exec(`RELEASE SAVEPOINT ${sp}`);
+          } catch (innerError) {
+            db.exec(`ROLLBACK TO SAVEPOINT ${sp}`);
+            db.exec(`RELEASE SAVEPOINT ${sp}`);
+            throw innerError;
+          }
+        } else {
+          value = db.prepare(step.value.sql).all(...step.value.params);
         }
-        step = program.next(rows);
+      } catch (error) {
+        step = program.throw(error);
+        continue;
       }
-      return step.value;
-    }),
-  );
+      step = program.next(value);
+    }
+    return step.value;
+  }
+  return repositories(false, async (program) => begin(() => runSync(program)));
 }
 export function pgDeliveryRepositories(client: postgres.Sql): Repos {
-  async function run<T>(program: Program<T>): Promise<T> {
-    // postgres.js unwraps array results from begin; wrap generic result in an object.
-    const { result } = await client.begin(async (sql) => {
-      let step = program.next();
-      while (!step.done) {
-        let rows: Row[];
-        try {
+  async function runOn<T>(sql: postgres.TransactionSql, program: Program<T>): Promise<T> {
+    let step = program.next();
+    while (!step.done) {
+      let value: unknown;
+      try {
+        if ('savepoint' in step.value) {
+          const sub = step.value.program;
+          const wrapped = (await sql.savepoint(async (spSql) => ({
+            result: await runOn(spSql, sub),
+          }))) as { result: unknown };
+          value = wrapped.result;
+        } else {
           let n = 0;
           const statement = step.value.sql.replace(/\?/g, () => `$${++n}`);
-          rows = await sql.unsafe(statement, step.value.params);
-        } catch (error) {
-          step = program.throw(error);
-          continue;
+          value = await sql.unsafe(statement, step.value.params);
         }
-        step = program.next(rows);
+      } catch (error) {
+        step = program.throw(error);
+        continue;
       }
-      return { result: step.value };
-    });
+      step = program.next(value);
+    }
+    return step.value;
+  }
+  async function run<T>(program: Program<T>): Promise<T> {
+    // postgres.js unwraps array results from begin; wrap generic result in an object.
+    const { result } = await client.begin(async (sql) => ({
+      result: await runOn(sql, program),
+    }));
     return result;
   }
   return repositories(true, run);

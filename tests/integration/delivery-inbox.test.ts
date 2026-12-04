@@ -128,6 +128,39 @@ for (const driver of ['memory', 'sqlite', ...(process.env.TEST_DATABASE_URL ? ['
         states,
       );
     }
+    if (driver === 'postgres' && process.env.TEST_DATABASE_URL) {
+      const { default: postgres } = await import('postgres');
+      const pg = postgres(process.env.TEST_DATABASE_URL);
+      t.after(async () => {
+        await pg.unsafe('DROP TRIGGER IF EXISTS fail_pg_item ON delivery_reports');
+        await pg.unsafe('DROP FUNCTION IF EXISTS fail_pg_item_fn()');
+        await pg.end({ timeout: 5 });
+      });
+      await pg.unsafe(`
+        CREATE OR REPLACE FUNCTION fail_pg_item_fn() RETURNS trigger AS $$
+        BEGIN
+          IF NEW.sms_count = 9 THEN RAISE EXCEPTION 'test pg savepoint failure'; END IF;
+          RETURN NEW;
+        END;
+        $$ LANGUAGE plpgsql;
+        DROP TRIGGER IF EXISTS fail_pg_item ON delivery_reports;
+        CREATE TRIGGER fail_pg_item BEFORE UPDATE ON delivery_reports FOR EACH ROW EXECUTE FUNCTION fail_pg_item_fn();
+      `);
+      const pgBatch = await persist([
+        { ...initial, smsCount: 9, receiveTime: new Date(1300) },
+        { ...initial, smsCount: 2, receiveTime: new Date(1400) },
+      ]);
+      const pgStates = await inbox.reconcileInboxItems(pgBatch);
+      assert.deepEqual(pgStates, ['error', 'matched']);
+      const savedRows = await pg.unsafe(
+        'SELECT match_status FROM delivery_report_inbox WHERE batch_id = $1 ORDER BY seq_no',
+        [pgBatch],
+      );
+      assert.deepEqual(
+        savedRows.map((row) => row.match_status),
+        ['error', 'matched'],
+      );
+    }
     const alien = {
       ...request,
       requestId: randomUUID(),
