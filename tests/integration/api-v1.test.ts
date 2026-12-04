@@ -84,20 +84,30 @@ test('accepted provider submission remains accepted when attempt audit persisten
   const env = loadEnv({ NODE_ENV: 'test', STORAGE_DRIVER: 'memory', TRUST_PROXY: 'true' });
   const { repositories } = await createRepositories(env);
   const originalCreate = repositories.attemptRepository.create;
-  repositories.attemptRepository.create = async () => { throw new Error('audit store unavailable'); };
-  const registry = new ProviderRegistry().register(provider);
-  const app = createApp({ env, repositories, providerRegistry: registry, clock: () => now });
-  const input = {
-    appId: 'demo-app', timestamp, nonce: 'audit-failure-nonce', requestId: 'audit-failure-request',
-    templateCode: 'LOGIN_CODE', mobile, vars: { code: '0000' },
-  };
-  const response = await app.request(sendPath, {
-    method: 'POST', headers, body: JSON.stringify({ ...input, signature: signMessageRequest(input, key) }),
-  });
-  assert.equal(response.status, 200);
-  assert.equal((await response.json()).code, 'ACCEPTED');
-  assert.equal((await repositories.requestRepository.findByRequestId(input.requestId))?.status, 'accepted');
-  repositories.attemptRepository.create = originalCreate;
+  const originalError = console.error;
+  const logged: string[] = [];
+  console.error = (...args: unknown[]) => { logged.push(args.map(String).join(' ')); };
+  repositories.attemptRepository.create = async () => { throw new Error('audit failed with OTP-SENSITIVE-9911'); };
+  try {
+    const registry = new ProviderRegistry().register(provider);
+    const app = createApp({ env, repositories, providerRegistry: registry, clock: () => now });
+    const input = {
+      appId: 'demo-app', timestamp, nonce: 'audit-failure-nonce', requestId: 'audit-failure-request',
+      templateCode: 'LOGIN_CODE', mobile, vars: { code: '0000' },
+    };
+    const response = await app.request(sendPath, {
+      method: 'POST', headers, body: JSON.stringify({ ...input, signature: signMessageRequest(input, key) }),
+    });
+    assert.equal(response.status, 200);
+    assert.equal((await response.json()).code, 'ACCEPTED');
+    assert.equal((await repositories.requestRepository.findByRequestId(input.requestId))?.status, 'accepted');
+    assert.equal(logged.length, 1);
+    assert.ok(!logged[0].includes('OTP-SENSITIVE-9911'));
+    assert.ok(logged[0].includes('message_audit_persistence_failed'));
+  } finally {
+    console.error = originalError;
+    repositories.attemptRepository.create = originalCreate;
+  }
 });
 
 test('China +86 mobile numbers pass domestic-only providers but other international numbers fail', async () => {

@@ -18,7 +18,7 @@
 - `/api/admin/*`：管理看板接口（除 `POST /api/admin/auth/login` 外均须携带有效 `HttpOnly` 签名会话 Cookie，写操作校验同源 `Origin` / `Referer` 防 CSRF，绝不返回 `appSecret` 或明文手机号）：
   - `POST /api/admin/auth/login`、`POST /api/admin/auth/logout`、`GET /api/admin/auth/me`
   - `GET /api/admin/overview?hours=24|168|720`（总览 KPI、按应用汇总、Top 错误、失败模板、各通道健康与熔断快照）
-  - `GET /api/admin/messages`、`GET /api/admin/messages/:requestId`（脱敏 `mobileMasked` 审计检索；详情只展示擦除请求变量、手机号及密钥后的内容预览与原文字符长度，不回显模板变量明文）
+  - `GET /api/admin/messages`、`GET /api/admin/messages/:requestId`（脱敏 `mobileMasked` 审计检索；为防泄露验证码与私密短信正文，详情不返回 `renderedContent` 或正文原文，仅返回 `contentLength` 与模板标识）
   - `GET /api/admin/config`（接入应用与模板只读视图，不含密钥）
   - `POST /api/admin/providers/:name/pause`（人工暂停或恢复指定通道；进程内状态）
   - 登出撤销、登录限流、通道暂停和熔断/限流均为进程内状态；Cookie 使用 `SameSite=Lax`。浏览器写操作校验同源 `Origin` / `Referer` / `Sec-Fetch-Site`；没有浏览器来源头的直连测试客户端按 Cookie 鉴权放行。

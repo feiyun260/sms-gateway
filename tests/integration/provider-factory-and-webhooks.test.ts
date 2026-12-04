@@ -243,3 +243,24 @@ test('Twilio still verifies its signature when the gateway token is configured',
   assert.equal(response.status, 200);
   assert.equal((await response.json()).data.upserted, 1);
 });
+
+test('production rejects insecure HTTP on HUAWEI_STATUS_CALLBACK and webhook endpoint', () => {
+  const base = { ...allChannels, ...production, SMS_PROVIDER: 'huawei' };
+  assert.throws(
+    () => assertRuntimeSafety(loadEnv({ ...base, HUAWEI_STATUS_CALLBACK: 'http://example.invalid/cb' })),
+    /HUAWEI_STATUS_CALLBACK must use HTTPS/,
+  );
+  assert.throws(
+    () => assertRuntimeSafety(loadEnv({
+      ...allChannels,
+      ...production,
+      SMS_PROVIDER: 'webhook',
+      WEBHOOK_CONFIG_JSON: JSON.stringify({
+        url: 'https://example.invalid/send',
+        endpoint: 'http://example.invalid/alt',
+        bodyTemplate: { mobile: '{{mobile}}' },
+      }),
+    })),
+    /WEBHOOK_CONFIG_JSON endpoint must use HTTPS/,
+  );
+});

@@ -316,13 +316,11 @@ export function adminRoutes({ env, repositories, registry, messages, health, clo
     ]);
     const variableValues = Object.values(row.varsJson).map(String).filter(Boolean);
     const redact = redactText([...secrets(partners), ...variableValues], row.mobile);
-    const content = redact(row.renderedContent);
     return context.json({
       ok: true,
       data: {
         ...publicMessage(row, redact),
         contentLength: row.renderedContent?.length ?? null,
-        contentPreview: content,
         attempts: attempts.map((attempt) => ({
           attemptNo: attempt.attemptNo,
           providerName: redact(attempt.providerName),

@@ -10,9 +10,9 @@ export function assertProviderEndpointSafety(env: AppEnv): void {
     return;
   }
   const endpoints: ProviderEnvKey[] = [
-    'ALIYUN_ENDPOINT', 'TENCENT_ENDPOINT', 'HUAWEI_ENDPOINT', 'YUNPIAN_ENDPOINT',
-    'CHUANGLAN_ENDPOINT', 'TWILIO_ENDPOINT', 'TWILIO_WEBHOOK_URL', 'AWS_SNS_ENDPOINT',
-    'VONAGE_ENDPOINT',
+    'ALIYUN_ENDPOINT', 'TENCENT_ENDPOINT', 'HUAWEI_ENDPOINT', 'HUAWEI_STATUS_CALLBACK',
+    'YUNPIAN_ENDPOINT', 'CHUANGLAN_ENDPOINT', 'TWILIO_ENDPOINT', 'TWILIO_WEBHOOK_URL',
+    'AWS_SNS_ENDPOINT', 'VONAGE_ENDPOINT',
   ];
   for (const key of endpoints) {
     const value = env[key];
@@ -23,9 +23,13 @@ export function assertProviderEndpointSafety(env: AppEnv): void {
   if (env.WEBHOOK_CONFIG_JSON) {
     try {
       const parsed: unknown = JSON.parse(env.WEBHOOK_CONFIG_JSON);
-      if (parsed && typeof parsed === 'object' && 'url' in parsed
-        && typeof parsed.url === 'string' && !parsed.url.startsWith('https://')) {
-        throw new Error('Production WEBHOOK_CONFIG_JSON url must use HTTPS');
+      if (parsed && typeof parsed === 'object') {
+        if ('url' in parsed && typeof parsed.url === 'string' && !parsed.url.startsWith('https://')) {
+          throw new Error('Production WEBHOOK_CONFIG_JSON url must use HTTPS');
+        }
+        if ('endpoint' in parsed && typeof parsed.endpoint === 'string' && !parsed.endpoint.startsWith('https://')) {
+          throw new Error('Production WEBHOOK_CONFIG_JSON endpoint must use HTTPS');
+        }
       }
     } catch (error) {
       if (error instanceof Error && error.message.includes('must use HTTPS')) {

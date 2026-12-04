@@ -217,7 +217,9 @@ test('filters and masks message audit records, attempts, provider logs, and deli
   const { data } = JSON.parse(text);
   assert.equal(data.mobileMasked, '138****8000');
   assert.equal(data.contentLength, 'Your verification code is 0000'.length);
-  assert.equal(data.contentPreview, 'Your verification code is [REDACTED]');
+  assert.ok(!Object.hasOwn(data, 'contentPreview'));
+  assert.ok(!Object.hasOwn(data, 'renderedContent'));
+  assert.ok(!text.includes('Your verification code is'));
   assert.equal(data.attempts[0].resultStatus, 'accepted');
   assert.equal(data.providerResponseLogs[0].httpStatus, 200);
   assert.equal(data.providerResponseLogs[0].responseBody.providerRequestId, data.providerRequestId);
@@ -234,10 +236,12 @@ test('message detail removes synthetic OTP from the entire response and reports 
   const details = await get('/messages/otp-redaction', cookie);
   const responseText = await details.text();
   assert.ok(!responseText.includes('OTP-948271-SECRET'));
+  assert.ok(!responseText.includes('Your verification code is'));
   const { data } = JSON.parse(responseText);
   const original = 'Your verification code is OTP-948271-SECRET';
   assert.equal(data.contentLength, original.length);
-  assert.equal(data.contentPreview, 'Your verification code is [REDACTED]');
+  assert.ok(!Object.hasOwn(data, 'contentPreview'));
+  assert.ok(!Object.hasOwn(data, 'renderedContent'));
 });
 
 test('admin config redacts mobile and secret-like remarks', async () => {

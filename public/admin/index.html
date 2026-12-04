@@ -697,10 +697,12 @@
           `${entry.providerName} · HTTP ${entry.httpStatus} · ${time(entry.createdAt)}`, codeBlock(entry.responseBody),
         ));
         const receipt = data.delivery ? codeBlock(data.delivery) : node('p', '尚未收到回执。', 'quiet');
+        const contentMeta = data.contentLength === null
+          ? '尚未渲染正文。'
+          : `正文长度 ${number.format(data.contentLength)} 字符（为防止泄露验证码与私密内容，管理端不展示正文原文）。`;
         body.replaceChildren(
           fields,
-          detailSection('内容预览（变量已脱敏）', codeBlock(data.contentPreview ?? '尚未渲染。')),
-          detailSection('字符长度', escapeHtml(data.contentLength === null ? '—' : String(data.contentLength))),
+          detailSection('正文摘要', node('p', contentMeta, 'quiet')),
           detailSection('发送尝试', ...(attempts.length ? attempts : [node('p', '没有发送尝试。', 'quiet')])),
           detailSection('通道响应（脱敏）', ...(logs.length ? logs : [node('p', '没有通道响应。', 'quiet')])),
           detailSection('最新送达回执', receipt),

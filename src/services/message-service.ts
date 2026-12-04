@@ -156,7 +156,16 @@ export class MessageService {
     try {
       await this.audit(requestId, provider.name, result);
     } catch (auditError) {
-      console.error(JSON.stringify({ level: 'error', event: 'message_audit_persistence_failed', requestId, providerName: provider.name, error: String(auditError) }));
+      const errorName = auditError instanceof Error && /^[A-Za-z0-9_.-]{1,64}$/.test(auditError.name)
+        ? auditError.name
+        : 'AuditPersistenceError';
+      console.error(JSON.stringify({
+        level: 'error',
+        event: 'message_audit_persistence_failed',
+        requestId,
+        providerName: provider.name,
+        errorName,
+      }));
     }
     if (error) {
       throw error;
