@@ -147,6 +147,7 @@ export class MessageService {
     }
 
     let result: ProviderSubmitResult;
+    let renderedContent: string | undefined;
     try {
       if (
         mobile.startsWith('+') &&
@@ -156,6 +157,7 @@ export class MessageService {
         throw clientError(400, 'INTERNATIONAL_NOT_SUPPORTED', 'Provider does not support international numbers');
       }
       const rendered = templates.render(template, vars);
+      renderedContent = rendered.content;
       await repositories.requestRepository.update(requestId, {
         renderedContent: rendered.content,
         updatedAt: new Date(clock()),
@@ -168,7 +170,12 @@ export class MessageService {
         errorCode: appError.code,
         errorMessage: String(
           maskSensitive(
-            [request.mobile, ...Object.values(request.vars).map(String), request.requestId].reduce<string>(
+            [
+              ...(renderedContent ? [renderedContent] : []),
+              request.mobile,
+              ...Object.values(request.vars).map(String),
+              request.requestId,
+            ].reduce<string>(
               (message, value) => (value ? message.replaceAll(value, '[REDACTED]') : message),
               appError.message,
             ),

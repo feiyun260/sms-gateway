@@ -14,6 +14,20 @@ type Statement = { sql: string; params: Param[] };
 type Program<T> = Generator<Statement, T, Row[]>;
 type Transaction = <T>(program: Program<T>) => Promise<T>;
 type Repos = Pick<GatewayRepositories, 'inboxRepository' | 'pullStateRepository'>;
+const SAFE_ERROR_NAMES = new Set([
+  'Error',
+  'TypeError',
+  'RangeError',
+  'SyntaxError',
+  'SqliteError',
+  'PostgresError',
+  'AppError',
+]);
+
+function safeErrorName(error: unknown): string {
+  return error instanceof Error && SAFE_ERROR_NAMES.has(error.name) ? error.name : 'ReconcileError';
+}
+
 function q(sql: string, ...params: Param[]): Statement {
   return { sql, params };
 }
@@ -152,8 +166,7 @@ function repositories(pg: boolean, tx: Transaction): Repos {
                   JSON.stringify({
                     event: 'delivery_reconcile_error',
                     inboxId: r.id,
-                    errorName: error instanceof Error && /^[A-Za-z0-9_.-]{1,64}$/.test(error.name)
-                      ? error.name : 'ReconcileError',
+                    errorName: safeErrorName(error),
                   }),
                 );
               }

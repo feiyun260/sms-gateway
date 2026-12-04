@@ -11,9 +11,31 @@ import { maskMobile } from '../utils/masking.ts';
 import { normalizePhone } from '../utils/phone.ts';
 import { identifierSchema } from '../utils/validation.ts';
 
-const inboxSummaryKeys = ['status', 'diffStatus', 'time', 'count'] as const;
-function safeInboxSummary(summary:Record<string,unknown>,diffStatus:string[]) {
-  return Object.fromEntries(inboxSummaryKeys.filter(key=>Object.hasOwn(summary,key)).map(key=>[key,key==='diffStatus'?diffStatus:summary[key]]));
+function safeInboxSummary(summary: Record<string, unknown>, diffStatus: string[]): Record<string, unknown> {
+  const result: Record<string, unknown> = {};
+  if (Object.hasOwn(summary, 'status')) {
+    result.status = typeof summary.status === 'string' && summary.status.length <= 32 ? summary.status : null;
+  }
+  if (Object.hasOwn(summary, 'diffStatus') || diffStatus.length > 0) {
+    result.diffStatus = diffStatus.filter((entry) => typeof entry === 'string' && entry.length <= 32);
+  }
+  if (Object.hasOwn(summary, 'time')) {
+    result.time =
+      (typeof summary.time === 'string' && summary.time.length <= 64) ||
+      (typeof summary.time === 'number' && Number.isFinite(summary.time))
+        ? summary.time
+        : null;
+  }
+  if (Object.hasOwn(summary, 'count')) {
+    const count =
+      typeof summary.count === 'number'
+        ? summary.count
+        : typeof summary.count === 'string' && /^\d{1,6}$/.test(summary.count)
+          ? Number(summary.count)
+          : null;
+    result.count = count !== null && Number.isSafeInteger(count) && count >= 0 ? count : null;
+  }
+  return result;
 }
 
 export function parsedReport(row: ProviderDeliveryReport): ProviderDeliveryReportItem {

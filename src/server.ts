@@ -34,27 +34,25 @@ function stop() {
     server.close((error) => (error ? reject(error) : resolve())),
   );
   app.pullCoordinator.stop();
-  let timer: NodeJS.Timeout;
-  const deadline = new Promise<false>((resolve) => {
-    timer = setTimeout(() => resolve(false), 35000);
-  });
-  void Promise.race([
-    Promise.all([closed, app.pullCoordinator.waitForIdle(35000)]).then(([, idle]) => idle),
-    deadline,
-  ])
-    .then(async (complete) => {
-      if (!complete) {
+  const timer = setTimeout(() => {
+    console.error('INCOMPLETE_DRAIN');
+    process.exitCode = 1;
+  }, 35000);
+  timer.unref();
+  void Promise.allSettled([closed, app.pullCoordinator.waitForIdle()])
+    .then(async ([httpResult]) => {
+      clearTimeout(timer);
+      if (httpResult.status === 'rejected') {
         console.error('INCOMPLETE_DRAIN');
         process.exitCode = 1;
-        return;
       }
       await storage.close();
     })
     .catch(() => {
+      clearTimeout(timer);
       console.error('INCOMPLETE_DRAIN');
       process.exitCode = 1;
-    })
-    .finally(() => clearTimeout(timer));
+    });
 }
 process.on('SIGINT', stop);
 process.on('SIGTERM', stop);

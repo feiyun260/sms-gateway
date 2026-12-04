@@ -55,14 +55,15 @@ export function requestContext(
     const remoteAddress = incoming?.socket.remoteAddress;
     const health = method === 'GET' && path === '/healthz';
     const loopback = ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(remoteAddress ?? '');
-    if (env.TRUST_PROXY && env.PROXY_SHARED_SECRET && !(health && loopback)) {
+    if (env.TRUST_PROXY && (env.PROXY_SHARED_SECRET || env.NODE_ENV === 'production') && !(health && loopback)) {
       const header = 'x-internal-proxy-secret';
       const value = incoming?.headers?.[header];
       const duplicates = incoming?.rawHeaders?.filter(
         (name, i) => i % 2 === 0 && name.toLowerCase() === header,
       ).length;
       if (
-        !['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(remoteAddress ?? '') ||
+        !env.PROXY_SHARED_SECRET ||
+        !loopback ||
         typeof value !== 'string' ||
         value.includes(',') ||
         (duplicates !== undefined && duplicates !== 1) ||

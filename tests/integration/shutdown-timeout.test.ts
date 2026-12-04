@@ -8,11 +8,12 @@ import {mkdtemp,rm,readFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {randomUUID} from 'node:crypto';
+import {DatabaseSync} from 'node:sqlite';
 import {setTimeout as delay} from 'node:timers/promises';
 
 test('shutdown drain timeout reports INCOMPLETE_DRAIN without force-killing the in-flight process',{timeout:55000},async t=>{
  const started=Promise.withResolvers<void>(),release=Promise.withResolvers<void>();
- const vendor=createServer(async(_req,res)=>{started.resolve();await release.promise;res.end('{"code":0,"data":[]}');});
+ const vendor=createServer(async(_req,res)=>{started.resolve();await release.promise;res.end('{"code":0,"data":[{"msgId":"drain-item-1","phone":"13800138000","status":"DELIVRD"}]}');});
  vendor.listen(0,'127.0.0.1');await once(vendor,'listening');t.after(()=>{release.resolve();vendor.closeAllConnections();vendor.close();});
  const reservation=createServer();reservation.listen(0,'127.0.0.1');await once(reservation,'listening');const port=(reservation.address() as AddressInfo).port;await new Promise<void>(resolve=>reservation.close(()=>resolve()));
  const dir=await mkdtemp(join(tmpdir(),'gateway-timeout-'));t.after(()=>rm(dir,{recursive:true,force:true}));
@@ -27,4 +28,11 @@ test('shutdown drain timeout reports INCOMPLETE_DRAIN without force-killing the 
  await delay(36500);assert.equal(child.exitCode,null,'drain deadline must not force process termination');
  await new Promise<void>(resolve=>file.end(resolve));
  const log=await readFile(stderr,'utf8');assert.match(log,/INCOMPLETE_DRAIN/);release.resolve();assert.equal((await pull).status,200);assert.deepEqual(await exit,[1,null]);
+ const db=new DatabaseSync(path,{readOnly:true});
+ try{
+  const integrity=db.prepare('PRAGMA integrity_check').get() as {integrity_check:string};
+  assert.equal(integrity.integrity_check,'ok');
+  const persisted=db.prepare('SELECT provider_request_id, match_status FROM delivery_report_inbox').all() as {provider_request_id:string;match_status:string}[];
+  assert.deepEqual(persisted.map((row) => ({ ...row })),[{provider_request_id:'drain-item-1',match_status:'unmatched'}]);
+ }finally{db.close();}
 });

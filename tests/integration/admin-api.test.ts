@@ -293,7 +293,7 @@ test('test-send uses the signed message pipeline and persists audit without retu
 });
 
 test('test-send is disabled in production and creates no audit records', async () => {
-  const { app, post, repositories } = await fixture({ NODE_ENV: 'production' });
+  const { app, post, repositories } = await fixture({ NODE_ENV: 'production', TRUST_PROXY: 'false' });
   const loggedIn = await app.request('https://gateway.example.test/api/admin/auth/login', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },

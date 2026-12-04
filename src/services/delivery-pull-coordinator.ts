@@ -104,12 +104,14 @@ export class DeliveryPullCoordinator {
     this.stopped = true;
     clearInterval(this.timer);
   }
-  async waitForIdle(timeoutMs: number) {
+  async waitForIdle(timeoutMs?: number) {
     if (!this.active.size) return true;
+    const settled = Promise.allSettled([...this.active.values()]).then(() => true);
+    if (timeoutMs === undefined) return settled;
     let timer: NodeJS.Timeout | undefined;
     try {
       return await Promise.race([
-        Promise.allSettled([...this.active.values()]).then(() => true),
+        settled,
         new Promise<boolean>((resolve) => {
           timer = setTimeout(() => resolve(false), timeoutMs);
         }),

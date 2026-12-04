@@ -30,3 +30,54 @@ test('IT1688 abort and timeout failures are named without retry permission', asy
  assert.equal(result.accepted,false);if(!result.accepted){assert.equal(result.failure.code,'PROVIDER_TIMEOUT');assert.equal(result.failure.failureClass,'provider_unknown');assert.equal(result.failure.retryable,false);}
  }
 });
+
+test('inbox rawSummary strips nested objects and non-scalar values even under allowed keys', async () => {
+ const { createSqliteRepositories } = await import('../../src/repositories/drizzle/sqlite.ts');
+ const { DatabaseSync } = await import('node:sqlite');
+ const { mkdtemp, rm } = await import('node:fs/promises');
+ const { join } = await import('node:path');
+ const { tmpdir } = await import('node:os');
+ const dir = await mkdtemp(join(tmpdir(), 'gateway-summary-'));
+ const path = join(dir, 'summary.db');
+ try {
+  const storage = await createSqliteRepositories({ path, seed: false });
+  const registry = new ProviderRegistry().register(new MockSmsProvider());
+  const service = new DeliveryReportService(storage.repositories, registry);
+  await service.receive('mock', [{
+   providerRequestId: 'req-summary-1',
+   phoneRaw: '13800138000',
+   deliveryStatus: 'delivered',
+   receiveTime: null,
+   smsCount: 1,
+   diffStatus: ['DELIVRD'],
+   rawSummary: { status: { leaked: 'secret-object' }, time: { nested: true }, count: 'not-a-number', extra: 'drop' },
+   parseStatus: 'parsed',
+  }]);
+  await storage.close();
+  const db = new DatabaseSync(path, { readOnly: true });
+  try {
+   const row = db.prepare('SELECT raw_summary FROM delivery_report_inbox').get() as { raw_summary: string };
+   const parsed = JSON.parse(row.raw_summary);
+   assert.deepEqual(parsed, { status: null, diffStatus: ['DELIVRD'], time: null, count: null });
+  } finally { db.close(); }
+ } finally { await rm(dir, { recursive: true, force: true }); }
+});
+
+test('production TRUST_PROXY fails closed with 403 even when PROXY_SHARED_SECRET is unset', async () => {
+ const { createApp } = await import('../../src/app.ts');
+ const env = loadEnv({
+  NODE_ENV: 'production',
+  TRUST_PROXY: 'true',
+  STORAGE_DRIVER: 'memory',
+  SMS_PROVIDER: 'it1688',
+  IT1688_USERNAME: 'fixture-user',
+  IT1688_PASSWORD: 'fixture-password',
+  ADMIN_PASSWORD: 'StrongPassword123',
+  ADMIN_SESSION_SECRET: 'abcdefghijklmnopqrstuvwxyz123456',
+ });
+ const app = createApp({ env, repositories: createMemoryRepositories({ seed: true }) });
+ const res = await app.fetch(new Request('http://localhost/api/v1/messages/send', { method: 'POST', body: '{}' }), {
+  incoming: { socket: { remoteAddress: '127.0.0.1' }, headers: {} },
+ });
+ assert.equal(res.status, 403);
+});
