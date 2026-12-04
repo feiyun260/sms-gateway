@@ -5,11 +5,25 @@
   "type": "module",
   "license": "MIT",
   "engines": {
-    "node": ">=20"
+    "node": ">=26"
   },
   "scripts": {
+    "dev": "node --watch src/server.ts",
+    "start": "node src/server.ts",
+    "typecheck": "tsc --noEmit",
     "check:sanitize": "node scripts/check-sanitization.mjs",
-    "test": "NODE_ENV=test node --test tests/**/*.test.js",
-    "check": "npm run check:sanitize && npm test"
+    "test": "NODE_ENV=test node --test 'tests/**/*.test.ts'",
+    "check": "npm run check:sanitize && npm run typecheck && npm test"
+  },
+  "dependencies": {
+    "@hono/node-server": "^2.1.11",
+    "drizzle-orm": "^0.45.4",
+    "hono": "^4.13.23",
+    "postgres": "^4.2.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "typescript": "^7.0.2"
   }
 }
