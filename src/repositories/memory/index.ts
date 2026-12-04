@@ -124,8 +124,9 @@ export function createMemoryRepositories({ seed = false } = {}): GatewayReposito
       async findByRequestId(requestId) {
         return structuredClone(requests.find((row) => row.requestId === requestId));
       },
-      async findByProviderRequestId(providerRequestId) {
-        return recent(1, (row) => row.providerRequestId === providerRequestId)[0];
+      async findByProviderRequestId(providerRequestId, providerName) {
+        return recent(1, (row) => row.providerRequestId === providerRequestId
+          && (providerName === undefined || row.providerName === providerName))[0];
       },
       async findMessagesByMobile({ mobile, limit }) {
         return recent(limit, (row) => row.mobile.endsWith(mobile));

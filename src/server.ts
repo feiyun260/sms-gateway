@@ -10,7 +10,7 @@ const storage = await createRepositories(env);
 const app = createApp({ env, repositories: storage.repositories });
 
 const server = serve({
-  fetch: app.fetch,
+  fetch: (request, bindings) => app.fetch(request, bindings),
   hostname: env.HOST,
   port: env.PORT,
 });

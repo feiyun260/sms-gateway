@@ -6,7 +6,7 @@ const booleanFromEnv = z.stringbool({
   case: 'sensitive',
 });
 
-const providers = [
+export const providerNames = [
   'mock',
   'webhook',
   'aliyun',
@@ -34,7 +34,7 @@ const schema = z.object({
   ADMIN_PASSWORD: z.string().default(''),
   ADMIN_SESSION_SECRET: z.string().default(''),
   ADMIN_SESSION_TTL_HOURS: z.coerce.number().positive().default(12),
-  SMS_PROVIDER: z.enum(providers).default('mock'),
+  SMS_PROVIDER: z.enum(providerNames).default('mock'),
   SMS_DEFAULT_SIGN_NAME: z.string().default('YourApp'),
   SIGNATURE_WINDOW_SECONDS: positiveInteger.default(300),
   IP_RATE_LIMIT_MAX: positiveInteger.default(120),

@@ -1,0 +1,55 @@
+import { Hono } from 'hono';
+import type { Context } from 'hono';
+import { bodyLimit } from 'hono/body-limit';
+import type { RequestContext } from '../middlewares/request-context.ts';
+import type { DeliveryReportService } from '../services/delivery-report-service.ts';
+import type { MessageService } from '../services/message-service.ts';
+import type { SecurityService } from '../services/security-service.ts';
+import { clientError } from '../utils/app-error.ts';
+
+function parseJson(raw: string): unknown {
+  try {
+    return JSON.parse(raw);
+  } catch {
+    throw clientError(400, 'INVALID_REQUEST', 'Invalid JSON body');
+  }
+}
+
+function success<T>(context: Context<RequestContext>, code: string, data: T, status: 200 | 202 = 200) {
+  return context.json({ ok: true, code, requestId: context.get('requestId'), data }, status);
+}
+
+export function apiV1Routes(messages: MessageService, security: SecurityService, delivery: DeliveryReportService) {
+  const router = new Hono<RequestContext>();
+  router.use('*', bodyLimit({
+    maxSize: 256 * 1024,
+    onError: () => { throw clientError(413, 'PAYLOAD_TOO_LARGE', 'Request body is too large'); },
+  }));
+
+  router.post('/messages/send', async (context) => {
+    const result = await messages.send(parseJson(await context.req.text()), context.get('clientIp'));
+    return success(context, result.code, result.data, result.code === 'PENDING' ? 202 : 200);
+  });
+
+  router.get('/messages/:requestId', async (context) => {
+    const { appId, requestId } = await security.validateQuery({
+      requestId: context.req.param('requestId'),
+      appId: context.req.header('X-App-Id'),
+      timestamp: context.req.header('X-Timestamp'),
+      nonce: context.req.header('X-Nonce'),
+      signature: context.req.header('X-Signature'),
+    }, context.get('clientIp'));
+    return success(context, 'OK', await messages.getMessage(requestId, appId));
+  });
+
+  router.post('/webhooks/delivery/:provider', async (context) => {
+    const rawBody = await context.req.text();
+    const result = await delivery.handleWebhook(context.req.param('provider'), {
+      rawBody,
+      body: parseJson(rawBody),
+      headers: context.req.header(),
+    });
+    return success(context, 'OK', result);
+  });
+  return router;
+}

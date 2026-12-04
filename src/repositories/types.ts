@@ -172,7 +172,7 @@ export interface RequestRepository {
   create(input: CreateInput<MessageRequest>): Promise<MessageRequest>;
   update(requestId: string, changes: RequestChanges): Promise<MessageRequest | undefined>;
   findByRequestId(requestId: string): Promise<MessageRequest | undefined>;
-  findByProviderRequestId(providerRequestId: string): Promise<MessageRequest | undefined>;
+  findByProviderRequestId(providerRequestId: string, providerName?: string): Promise<MessageRequest | undefined>;
   findMessagesByMobile(query: { mobile: string; limit: number }): Promise<MessageRequest[]>;
   findRecentFailures(query: RecentFailuresQuery): Promise<MessageRequest[]>;
   listRecent(query: RecentRequestsQuery): Promise<MessageRequest[]>;

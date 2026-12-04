@@ -167,6 +167,8 @@ function contract(driver: 'memory' | 'sqlite' | 'postgres', file = false) {
       assert.deepEqual(updated?.updatedAt, newer);
       assert.deepEqual(await requestRepository.findByProviderRequestId('provider-main'), updated);
       assert.equal(await requestRepository.findByProviderRequestId('missing'), undefined);
+      assert.equal(await requestRepository.findByProviderRequestId('provider-main', 'webhook'), undefined);
+      assert.deepEqual(await requestRepository.findByProviderRequestId('provider-main', 'mock'), updated);
       assert.equal(await requestRepository.findByRequestId('missing'), undefined);
       assert.equal(await requestRepository.update('missing', {}), undefined);
     });

@@ -189,8 +189,11 @@ function buildRepositories(db: Database): GatewayRepositories {
       const [row] = await db.select().from(messageRequests).where(eq(messageRequests.requestId, requestId)).limit(1);
       return row;
     },
-    async findByProviderRequestId(providerRequestId) {
-      const [row] = await recent(1, eq(messageRequests.providerRequestId, providerRequestId));
+    async findByProviderRequestId(providerRequestId, providerName) {
+      const [row] = await recent(1, and(
+        eq(messageRequests.providerRequestId, providerRequestId),
+        providerName === undefined ? undefined : eq(messageRequests.providerName, providerName),
+      ));
       return row;
     },
     async findMessagesByMobile({ mobile, limit }) {

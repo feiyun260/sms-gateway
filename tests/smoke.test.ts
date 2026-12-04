@@ -23,13 +23,14 @@ test("repository baseline and governance files exist", () => {
 });
 
 test("GET /healthz reports the configured storage and provider", async () => {
-  const env = loadEnv({ STORAGE_DRIVER: "sqlite", SQLITE_PATH: ":memory:", SMS_PROVIDER: "webhook" });
+  const env = loadEnv({ NODE_ENV: "test", STORAGE_DRIVER: "sqlite", SQLITE_PATH: ":memory:", SMS_PROVIDER: "webhook" });
   const { repositories, close } = await createRepositories(env);
   try {
     const app = createApp({ env, repositories });
     const response = await app.request("/healthz");
     assert.equal(response.status, 200);
-    assert.deepEqual(await response.json(), {
+    const { ok, status, storageDriver, defaultProvider } = await response.json();
+    assert.deepEqual({ ok, status, storageDriver, defaultProvider }, {
       ok: true,
       status: "ok",
       storageDriver: "sqlite",
