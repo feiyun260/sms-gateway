@@ -1,0 +1,53 @@
+x-database-url: &database-url "postgresql://sms_gateway:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD to a URL-safe random password}@postgres:5432/sms_gateway"
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: sms_gateway
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD to a URL-safe random password}
+      POSTGRES_DB: sms_gateway
+    healthcheck:
+      # Probe TCP to avoid passing during the temporary socket-only init server.
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "sms_gateway", "-d", "sms_gateway"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    volumes:
+      - sms_gateway_postgres_data:/var/lib/postgresql/data
+
+  migrate:
+    build: .
+    command: ["node", "scripts/migrate-postgres.ts"]
+    environment:
+      DATABASE_URL: *database-url
+    healthcheck:
+      disable: true
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  gateway:
+    build: .
+    restart: unless-stopped
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      NODE_ENV: ${NODE_ENV:-production}
+      HOST: 0.0.0.0
+      PORT: ${PORT:-3000}
+      STORAGE_DRIVER: postgres
+      DATABASE_URL: *database-url
+    ports:
+      - "127.0.0.1:${PORT:-3000}:${PORT:-3000}"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+
+volumes:
+  sms_gateway_postgres_data:

@@ -1,0 +1,23 @@
+services:
+  gateway:
+    build: .
+    restart: unless-stopped
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      # For production set NODE_ENV=production, select a real SMS provider with
+      # its credentials, turn off demo data and set strong admin credentials.
+      NODE_ENV: ${NODE_ENV:-development}
+      HOST: 0.0.0.0
+      PORT: ${PORT:-3000}
+      STORAGE_DRIVER: ${STORAGE_DRIVER:-sqlite}
+      SQLITE_PATH: ${SQLITE_PATH:-/app/data/sms-gateway.db}
+      SMS_PROVIDER: ${SMS_PROVIDER:-mock}
+    ports:
+      - "127.0.0.1:${PORT:-3000}:${PORT:-3000}"
+    volumes:
+      - sms_gateway_data:/app/data
+
+volumes:
+  sms_gateway_data:

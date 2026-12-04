@@ -1,0 +1,24 @@
+# Allow only runtime inputs.
+*
+!package.json
+!package-lock.json
+!src/
+!src/**
+!public/
+!public/**
+!scripts/
+!scripts/**
+
+# Exclude private and generated files even inside the included directories.
+**/.git
+**/node_modules
+**/data
+**/runtime
+**/coverage
+**/tests
+**/docs
+**/.env
+**/.env.*
+**/*.db*
+**/*.pem
+**/*.key
