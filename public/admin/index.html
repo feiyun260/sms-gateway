@@ -108,6 +108,7 @@
     .status, .tag {
       display: inline-flex; align-items: center; gap: 6px; max-width: 100%;
       padding: 2px 8px; border-radius: 5px; background: var(--canvas); color: var(--muted); font-size: .86rem;
+      white-space: nowrap;
     }
     .dot::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; flex: 0 0 6px; }
     .good { color: var(--good); background: var(--good-bg); }
@@ -117,8 +118,10 @@
     .section-head { padding: 13px 16px; border-bottom: 1px solid var(--line); }
     .table-wrapper { overflow-x: auto; max-height: 64dvh; container-type: inline-size; }
     table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: .93rem; text-align: left; }
-    th, td { padding: 10px 16px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+    th, td { padding: 10px 16px; border-bottom: 1px solid var(--line); vertical-align: middle; overflow-wrap: normal; }
     thead th { position: sticky; top: 0; z-index: 1; color: var(--muted); background: #FAFAFB; white-space: nowrap; }
+    .audit-table td { white-space: nowrap; }
+    .audit-table .wide-cell { white-space: normal; overflow-wrap: anywhere; }
     tbody tr:last-child td { border-bottom: 0; }
     .audit-table:not(:has(.empty)) tr:hover td { background: #FAFAFB; cursor: pointer; }
     .num { text-align: right; font-variant-numeric: tabular-nums; }
@@ -149,9 +152,10 @@
     .detail-fields dd { overflow-wrap: anywhere; }
     .detail-section { display: grid; gap: 6px; }
     @container (width < 640px) {
-      th, td { padding-inline: 10px; }
-      .wide-cell { min-width: 8.5rem; }
-      .audit-table { min-width: 620px; }
+      th, td { padding-inline: 12px; }
+      .wide-cell { min-width: 10rem; }
+      .audit-table { min-width: 780px; }
+      table:not(.audit-table) td { white-space: nowrap; }
     }
     @media (max-width: 900px) {
       .split { grid-template-columns: minmax(0, 1fr); }
