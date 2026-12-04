@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createApp } from '../../src/app.ts';
 import { DeliveryReportService } from '../../src/services/delivery-report-service.ts';
+import { ProviderHealthGate } from '../../src/services/provider-health-gate.ts';
 import { loadEnv } from '../../src/config/env.ts';
 import { MockSmsProvider } from '../../src/providers/mock/adapter.ts';
 import { ProviderRegistry } from '../../src/providers/registry.ts';
@@ -20,7 +21,8 @@ async function fixture(settings: NodeJS.ProcessEnv = {}, provider = new MockSmsP
   const env = loadEnv({ NODE_ENV: 'test', STORAGE_DRIVER: 'memory', TRUST_PROXY: 'true', ...settings });
   const { repositories } = await createRepositories(env);
   const registry = new ProviderRegistry().register(provider);
-  const app = createApp({ env, repositories, providerRegistry: registry, clock: () => now });
+  const health = new ProviderHealthGate(env.CIRCUIT_BREAKER_FAILURE_THRESHOLD, env.CIRCUIT_BREAKER_OPEN_MS, () => now);
+  const app = createApp({ env, repositories, providerRegistry: registry, clock: () => now, healthGate: health });
   let nonce = 0;
   const payload = (overrides: Partial<{
     appId: string;
@@ -55,7 +57,7 @@ async function fixture(settings: NodeJS.ProcessEnv = {}, provider = new MockSmsP
       },
     });
   };
-  return { app, repositories, payload, send, query, registry };
+  return { app, repositories, payload, send, query, registry, health };
 }
 
 test('signed send renders and persists request, attempt and provider audit', async () => {
@@ -75,6 +77,49 @@ test('signed send renders and persists request, attempt and provider audit', asy
   const logs = await repositories.providerResponseLogRepository.findByRequestId('example-request');
   assert.equal(logs.length, 1);
   assert.equal(logs[0].httpStatus, 200);
+});
+
+test('accepted provider submission remains accepted when attempt audit persistence fails', async () => {
+  const provider = new MockSmsProvider();
+  const env = loadEnv({ NODE_ENV: 'test', STORAGE_DRIVER: 'memory', TRUST_PROXY: 'true' });
+  const { repositories } = await createRepositories(env);
+  const originalCreate = repositories.attemptRepository.create;
+  repositories.attemptRepository.create = async () => { throw new Error('audit store unavailable'); };
+  const registry = new ProviderRegistry().register(provider);
+  const app = createApp({ env, repositories, providerRegistry: registry, clock: () => now });
+  const input = {
+    appId: 'demo-app', timestamp, nonce: 'audit-failure-nonce', requestId: 'audit-failure-request',
+    templateCode: 'LOGIN_CODE', mobile, vars: { code: '0000' },
+  };
+  const response = await app.request(sendPath, {
+    method: 'POST', headers, body: JSON.stringify({ ...input, signature: signMessageRequest(input, key) }),
+  });
+  assert.equal(response.status, 200);
+  assert.equal((await response.json()).code, 'ACCEPTED');
+  assert.equal((await repositories.requestRepository.findByRequestId(input.requestId))?.status, 'accepted');
+  repositories.attemptRepository.create = originalCreate;
+});
+
+test('China +86 mobile numbers pass domestic-only providers but other international numbers fail', async () => {
+  class DomesticOnlyProvider extends MockSmsProvider {
+    override readonly capabilities = {
+      supportsQuery: false,
+      supportsDeliveryWebhook: true,
+      supportsDeliveryPull: true,
+      supportsInternational: false,
+    };
+  }
+  const { send, repositories } = await fixture({}, new DomesticOnlyProvider());
+  const domestic = await send(undefined, headers);
+  assert.equal(domestic.status, 200);
+  const internationalInput = {
+    appId: 'demo-app', timestamp, nonce: 'international-nonce', requestId: 'international-request',
+    templateCode: 'LOGIN_CODE', mobile: '+12025550100', vars: { code: '0000' },
+  };
+  const international = await send({ ...internationalInput, signature: signMessageRequest(internationalInput, key) });
+  assert.equal(international.status, 400);
+  assert.equal((await international.json()).code, 'INTERNATIONAL_NOT_SUPPORTED');
+  assert.equal((await repositories.requestRepository.findByRequestId('international-request'))?.status, 'rejected');
 });
 
 test('authentication rejects malformed input, non-allowlisted IP, expired timestamps and replay', async () => {
@@ -116,6 +161,17 @@ test('fresh authenticated retries replay accepted results while conflicting bodi
   const unknownTemplate = await send(payload({ templateCode: 'UNKNOWN_TEMPLATE' }));
   assert.equal(unknownTemplate.status, 409);
   assert.equal((await unknownTemplate.json()).code, 'REQUEST_DUPLICATED');
+  assert.equal((await repositories.attemptRepository.findByRequestId('example-request')).length, 1);
+});
+
+test('accepted idempotent replay bypasses a later manual channel pause', async () => {
+  const { send, payload, health, repositories } = await fixture();
+  assert.equal((await send()).status, 200);
+  health.setPaused('mock', true);
+  const replay = await send();
+  assert.equal(replay.status, 200);
+  assert.equal((await replay.json()).code, 'ACCEPTED');
+  assert.equal((await send(payload({ requestId: 'new-after-pause' }))).status, 503);
   assert.equal((await repositories.attemptRepository.findByRequestId('example-request')).length, 1);
 });
 

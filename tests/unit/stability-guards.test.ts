@@ -78,6 +78,19 @@ test('half-open permits one probe and releases it on local failure; provider fai
   gate.acquire('mock', 'demo')('success');
 });
 
+test('a stale successful template lease cannot delete a replacement open circuit', () => {
+  const { gate, advance } = fixture(2);
+  gate.acquire('mock', 'demo')({ ...transient, scope: 'template' });
+  const oldLease = gate.acquire('mock', 'demo');
+  gate.acquire('mock', 'demo')({ ...transient, scope: 'template' });
+  advance(1000);
+  gate.acquire('mock', 'demo')('success');
+  gate.acquire('mock', 'demo')({ ...transient, scope: 'template' });
+  gate.acquire('mock', 'demo')({ ...transient, scope: 'template' });
+  oldLease('success');
+  assert.equal(gate.snapshot().mock.templates.demo.state, 'open');
+});
+
 test('manual pause is independent of the breaker and can be reversed', () => {
   const { gate } = fixture();
   gate.setPaused('mock', true);

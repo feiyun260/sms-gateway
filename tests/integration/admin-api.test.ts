@@ -70,11 +70,12 @@ async function fixture(settings: NodeJS.ProcessEnv = {}) {
     return { response, header, cookie: header.split(';')[0] };
   };
   let sequence = 0;
-  const send = () => {
+  const send = (overrides: Partial<typeof sendInput> & { requestId?: string } = {}) => {
     const input = {
       ...sendInput,
+      ...overrides,
       timestamp: now / 1000 | 0,
-      requestId: `integration-${++sequence}`,
+      requestId: overrides.requestId ?? `integration-${++sequence}`,
       nonce: `integration-nonce-${sequence}`,
     };
     return app.request('/api/v1/messages/send', {
@@ -223,6 +224,29 @@ test('filters and masks message audit records, attempts, provider logs, and deli
   assert.equal(data.delivery.deliveryStatus, 'delivered');
   assert.equal(data.delivery.smsCount, 1);
   assert.equal((await get('/messages/missing', cookie)).status, 404);
+});
+
+test('message detail removes synthetic OTP from the entire response and reports preview length', async () => {
+  const { get, login, send } = await fixture();
+  const { cookie } = await login();
+  const submitted = await send({ ...sendInput, requestId: 'otp-redaction', vars: { code: 'OTP-948271-SECRET' } });
+  assert.equal(submitted.status, 200);
+  const details = await get('/messages/otp-redaction', cookie);
+  const responseText = await details.text();
+  assert.ok(!responseText.includes('OTP-948271-SECRET'));
+  const { data } = JSON.parse(responseText);
+  const original = 'Your verification code is OTP-948271-SECRET';
+  assert.equal(data.contentLength, original.length);
+  assert.equal(data.contentPreview, 'Your verification code is [REDACTED]');
+});
+
+test('admin config redacts mobile and secret-like remarks', async () => {
+  const { get, login } = await fixture();
+  const { cookie } = await login();
+  const response = await get('/config', cookie);
+  const body = await response.text();
+  assert.ok(!body.includes('13800138000'));
+  assert.ok(!body.includes('fixture-secret-value'));
 });
 
 test('manual pause blocks API and admin sends and can be reversed', async () => {
