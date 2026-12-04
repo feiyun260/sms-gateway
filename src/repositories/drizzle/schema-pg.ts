@@ -1,6 +1,6 @@
 import { sql } from 'drizzle-orm';
 import { check, index, integer, jsonb, pgTable, text, timestamp, unique } from 'drizzle-orm/pg-core';
-import { requestStatuses, signatureModes } from '../types.ts';
+import { matchStatuses, requestStatuses, signatureModes } from '../types.ts';
 import { oneOf } from './shared.ts';
 
 export const partners = pgTable('partners', {
@@ -129,7 +129,11 @@ export const deliveryReportInbox = pgTable('delivery_report_inbox', {
   phoneNormalized:text('phone_normalized'), deliveryStatus:text('delivery_status'), receiveTime:timestamp('receive_time',{withTimezone:true}),
   smsCount:integer('sms_count').notNull(), matchStatus:text('match_status').notNull(), matchedRequestId:text('matched_request_id'),
   rawSummary:jsonb('raw_summary').notNull(), receivedAt:timestamp('received_at',{withTimezone:true}).notNull(),
-}, t=>[unique().on(t.batchId,t.seqNo), index('inbox_match_status_idx').on(t.matchStatus,t.id)]);
+}, (table) => [
+  unique().on(table.batchId,table.seqNo),
+  index('inbox_match_status_idx').on(table.matchStatus,table.id),
+  check('delivery_report_inbox_match_status_check',oneOf(table.matchStatus,matchStatuses)),
+]);
 
 export const deliveryReports = pgTable('delivery_reports', {
   id: integer().primaryKey().generatedAlwaysAsIdentity(),

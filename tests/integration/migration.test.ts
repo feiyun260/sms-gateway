@@ -241,8 +241,18 @@ test('six compatibility consumers read legacy fields and queries remain owner-sc
         },
       });
     };
-    assert.equal((await (await query(p.requestId)).json()).message, '查询成功');
-    assert.equal((await (await query(p.requestId, true)).json()).success, undefined);
+    const standardQuery=await query(p.requestId,true);
+    assert.equal((await standardQuery.json()).success,undefined);
+    const row=await repositories.requestRepository.findByRequestId(p.requestId);
+    assert.ok(row);
+    await repositories.requestRepository.update(p.requestId,{providerName:null});
+    const legacyNull=await query(p.requestId);
+    const legacyNullBody=await legacyNull.json();
+    assert.equal(legacyNullBody.message,'查询成功');
+    assert.equal(legacyNullBody.data.providerName,null);
+    assert.equal(legacyNullBody.data.provider,null);
+    assert.equal(legacyNullBody.data.errorMessage,'');
+    await repositories.requestRepository.update(p.requestId,{providerName:row.providerName});
     if (i) {
       const other = await query('fixture-order-0'),
         missing = await query('fixture-no-such-order');
@@ -263,6 +273,7 @@ test('proxy gate checks raw socket and single header before all protected routes
         incoming: {
           socket: { remoteAddress: ip },
           headers: { 'x-internal-proxy-secret': value },
+          rawHeaders: ['X-Internal-Proxy-Secret', ...(Array.isArray(value) ? value : [value])],
         },
       },
     );
@@ -294,7 +305,10 @@ test('proxy gate checks raw socket and single header before all protected routes
   );
   for (const ip of ['127.0.0.1', '::ffff:127.0.0.1', '::1'])
     assert.equal((await request('/openapi.json', ip, shared)).status, 200);
-  assert.equal((await app.request('/healthz')).status, 200);
+  assert.equal((await app.request('/healthz',{}, {incoming:{socket:{remoteAddress:'127.0.0.1'}}})).status, 200);
+  const remoteHealth=await app.request('/healthz',{}, {incoming:{socket:{remoteAddress:'192.0.2.10'}}});
+  assert.equal(remoteHealth.status,403);
+  assert.equal((await remoteHealth.json()).code,'PROXY_AUTH_REQUIRED');
 });
 
 test('production requires safe sign, credentials, HTTPS and protected proxy', () => {

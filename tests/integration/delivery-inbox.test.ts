@@ -8,6 +8,9 @@ import { join } from 'node:path';
 import { createRepositories } from '../../src/repositories/index.ts';
 import { loadEnv } from '../../src/config/env.ts';
 import type { InboxInput } from '../../src/repositories/types.ts';
+import {DeliveryReportService} from '../../src/services/delivery-report-service.ts';
+import {ProviderRegistry} from '../../src/providers/registry.ts';
+import {MockSmsProvider} from '../../src/providers/mock/adapter.ts';
 const mobile = '13800138000';
 for (const driver of ['memory', 'sqlite', ...(process.env.TEST_DATABASE_URL ? ['postgres'] : [])])
   test(`${driver}: batch evidence, replay, stale terminal, ambiguity, and durable cooldown`, async (t) => {
@@ -77,11 +80,16 @@ for (const driver of ['memory', 'sqlite', ...(process.env.TEST_DATABASE_URL ? ['
     };
     await requests.create(request);
     assert.deepEqual(await inbox.reconcileInboxItems(batch), ['matched']);
+    const zeroBatchA=await persist([{...initial,receiveTime:new Date(1100)}]);
+    const zeroBatchB=await persist([{...initial,receiveTime:new Date(1050)}]);
+    const zeroOutcomes=await Promise.all([inbox.reconcileInboxItems(zeroBatchA),inbox.reconcileInboxItems(zeroBatchB)]);
+    assert.deepEqual(zeroOutcomes.flat().sort(),['ignored_stale','matched']);
+    assert.ok(!zeroOutcomes.flat().includes('pending'));
     const next = await persist([
       { ...initial, deliveryStatus: 'pending' },
       { ...initial, receiveTime: new Date(999) },
       { ...initial, deliveryStatus: 'failed' },
-      initial,
+      { ...initial, receiveTime: new Date(1200) },
     ]);
     assert.deepEqual(await inbox.reconcileInboxItems(next), [
       'ignored_stale',
@@ -102,14 +110,14 @@ for (const driver of ['memory', 'sqlite', ...(process.env.TEST_DATABASE_URL ? ['
         ['invalid_format', 'matched', 'missing_id'],
       );
       db.exec(`CREATE TRIGGER fail_item BEFORE UPDATE ON delivery_reports WHEN NEW.sms_count=9 BEGIN SELECT RAISE(ABORT,'test failure'); END;
- CREATE TRIGGER zero_item BEFORE UPDATE ON delivery_reports WHEN NEW.sms_count=8 BEGIN SELECT RAISE(IGNORE); END;`);
-      const id = await persist([{ ...initial, smsCount: 9 }, { ...initial, smsCount: 8 }, initial]);
+        CREATE TRIGGER zero_item BEFORE UPDATE ON delivery_reports WHEN NEW.sms_count=8 BEGIN SELECT RAISE(IGNORE); END;`);
+      const id = await persist([{ ...initial, smsCount: 9,receiveTime:new Date(1300) }, {...initial,smsCount:8,receiveTime:new Date(2000)}]);
       const [states] = await Promise.all([
         inbox.reconcileInboxItems(id),
         nonceRepository.claim('demo-app', id, new Date(Date.now() + 10000)),
         requests.create({ ...request, requestId: id, providerRequestId: null }),
       ]);
-      assert.deepEqual(states, ['error', 'ignored_stale', 'matched']);
+      assert.deepEqual(states, ['error', 'ignored_stale']);
       assert.equal((await requests.findByRequestId(id))?.id !== undefined, true);
       assert.equal(await nonceRepository.claim('demo-app', id, new Date(Date.now() + 10000)), false);
       assert.deepEqual(
@@ -138,6 +146,11 @@ for (const driver of ['memory', 'sqlite', ...(process.env.TEST_DATABASE_URL ? ['
       mobile: '13900000000',
     });
     assert.deepEqual(await inbox.reconcileInboxItems(await persist([initial])), ['conflict']);
+    const service=new DeliveryReportService(connection.repositories,new ProviderRegistry().register(new MockSmsProvider()));
+    const captured=await service.receive(name,[{providerRequestId:randomUUID(),phoneRaw:mobile,deliveryStatus:'delivered',receiveTime:null,smsCount:1,diffStatus:[],parseStatus:'parsed',rawSummary:{status:'DELIVRD',time:'fixture-time',count:'2',message:'must be discarded',phone:mobile,secret:'private'}}]);
+    assert.equal(captured.received,1);
+    const dbRead=driver==='sqlite'?new DatabaseSync(path):undefined;
+    if(dbRead){t.after(()=>dbRead.close());const saved=dbRead.prepare("select raw_summary from delivery_report_inbox where match_status='unmatched' order by id desc limit 1").get() as {raw_summary:string};const summary=JSON.parse(saved.raw_summary);assert.deepEqual(Object.keys(summary).sort(),['count','status','time']);assert.equal(JSON.stringify(summary).includes('private'),false);}
     const now = new Date(12345);
     assert.equal(await pull.reserve(name, now), 'disabled');
     await pull.control(name, true, 30000, now);

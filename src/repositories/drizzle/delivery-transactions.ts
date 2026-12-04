@@ -140,7 +140,7 @@ function repositories(pg: boolean, tx: Transaction): Repos {
                 );
                 yield q(`RELEASE SAVEPOINT ${sp}`);
                 states.push(decision.status);
-              } catch {
+              } catch (error) {
                 yield q(`ROLLBACK TO SAVEPOINT ${sp}`);
                 yield q(`RELEASE SAVEPOINT ${sp}`);
                 yield q(
@@ -152,6 +152,8 @@ function repositories(pg: boolean, tx: Transaction): Repos {
                   JSON.stringify({
                     event: 'delivery_reconcile_error',
                     inboxId: r.id,
+                    errorName: error instanceof Error && /^[A-Za-z0-9_.-]{1,64}$/.test(error.name)
+                      ? error.name : 'ReconcileError',
                   }),
                 );
               }

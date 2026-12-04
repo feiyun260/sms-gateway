@@ -52,7 +52,7 @@ test('IT1688 ambiguous outcomes never authorize resending', async () => {
     new Response('corrupt'),
     new Response('{"code":0}'),
     new Response('{"code":1,"message":"provider echo"}'),
-    ...[408, 502, 504].map((status) => new Response('gateway', { status })),
+    ...[408, 429, 502, 504].map((status) => new Response('gateway', { status })),
   ]) {
     const p = new It1688SmsProvider({
       ...options,
@@ -68,7 +68,7 @@ test('IT1688 ambiguous outcomes never authorize resending', async () => {
     assert.equal(r.failure.retryable, false);
   }
   for (const [reply, cls, scope] of [
-    [new Response(null, { status: 429 }), 'provider_transient', undefined],
+    [Response.json({ code: 'RATE_LIMITED', message: 'rate limited' }, { status: 429 }), 'provider_transient', undefined],
     [Object.assign(new Error(), { cause: { code: 'ECONNREFUSED' } }), 'provider_transient', undefined],
     [Response.json({ code: 1001, message: '帐号余额不足' }), 'provider_permanent', 'provider'],
     [Response.json({ code: 1, message: '签名未报备' }), 'provider_permanent', 'template'],

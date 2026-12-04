@@ -24,7 +24,7 @@ export function errorHandler(logger: Logger): ErrorHandler<RequestContext> {
     const aliases: Record<string,string> = { TIMESTAMP_OUT_OF_WINDOW: 'TIMESTAMP_EXPIRED', INVALID_TEMPLATE_VARIABLES: 'TEMPLATE_VARS_INVALID', UNAUTHORIZED: 'SIGNATURE_INVALID' };
     return context.json({
       ok: false,
-      ...(compat && {success:false}),
+      ...(compat ? { success: false } : {}),
       code: (compat && aliases[code]) || code,
       message: error instanceof AppError && statusCode >= 500 && !appError.failureClass
         ? 'An internal error occurred' : message,

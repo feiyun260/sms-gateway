@@ -148,15 +148,18 @@ export class It1688SmsProvider implements SmsProvider {
           : null;
       };
       providerCode = safeField(body?.code);
-      if (httpStatus === 429) failure = transient('PROVIDER_RATE_LIMITED');
-      else if (httpStatus !== 408 && httpStatus !== 504) {
+      if (httpStatus === 429) {
+        failure = refusal(providerCode, body?.message) ?? unknown();
+      } else if (httpStatus !== 408 && httpStatus !== 504) {
         if (response.ok && providerCode === '0') {
           providerRequestId = safeField(body?.msgId);
           if (!providerRequestId) failure = unknown('PROVIDER_RECEIPT_MISSING');
         } else failure = refusal(providerCode, body?.message) ?? unknown();
       }
     } catch (err) {
-      if (object(err)?.code === 'ECONNREFUSED' || object(object(err)?.cause)?.code === 'ECONNREFUSED')
+      if (err instanceof Error && (err.name === 'AbortError' || err.name === 'TimeoutError'))
+        failure = unknown('PROVIDER_TIMEOUT');
+      else if (object(err)?.code === 'ECONNREFUSED' || object(object(err)?.cause)?.code === 'ECONNREFUSED')
         failure = transient();
     }
     const audit = {

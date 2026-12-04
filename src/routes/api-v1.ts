@@ -90,25 +90,6 @@ export function apiV1Routes(
     context.set('appId', appId);
     context.set('protocol', compat ? 'legacy_v1' : 'standard');
     const data = await messages.getMessage(requestId, appId);
-    const protocolLogger = (await import('../utils/logger.ts')).createLogger(env!);
-    protocolLogger('info', 'protocol_usage', {
-      appId,
-      route: '/api/v1/messages/:requestId',
-      protocol: compat ? 'legacy_v1' : 'standard',
-      outcome: 'success',
-    });
-    if (context.get('compatibility') && data.providerName !== null) {
-      const compatData = { ...data, provider: data.providerName, errorMessage: data.errorMessage ?? '' };
-      const { providerName: _providerName, ...rest } = compatData;
-      return context.json({
-        ok: true,
-        success: true,
-        code: 'OK',
-        requestId: context.get('requestId'),
-        message: '查询成功',
-        data: rest,
-      });
-    }
     return success(context, 'OK', data);
   });
 

@@ -54,7 +54,8 @@ export function requestContext(
     const incoming = context.env?.incoming;
     const remoteAddress = incoming?.socket.remoteAddress;
     const health = method === 'GET' && path === '/healthz';
-    if (env.TRUST_PROXY && env.PROXY_SHARED_SECRET && !health) {
+    const loopback = ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(remoteAddress ?? '');
+    if (env.TRUST_PROXY && env.PROXY_SHARED_SECRET && !(health && loopback)) {
       const header = 'x-internal-proxy-secret';
       const value = incoming?.headers?.[header];
       const duplicates = incoming?.rawHeaders?.filter(

@@ -46,7 +46,7 @@ function stop() {
       if (!complete) {
         console.error('INCOMPLETE_DRAIN');
         process.exitCode = 1;
-        process.exit(1);
+        return;
       }
       await storage.close();
     })

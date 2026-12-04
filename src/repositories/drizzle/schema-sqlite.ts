@@ -1,6 +1,6 @@
 import { sql } from 'drizzle-orm';
 import { check, index, integer, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
-import { requestStatuses, signatureModes } from '../types.ts';
+import { matchStatuses, requestStatuses, signatureModes } from '../types.ts';
 import { oneOf } from './shared.ts';
 
 export const partners = sqliteTable('partners', {
@@ -129,7 +129,11 @@ export const deliveryReportInbox = sqliteTable('delivery_report_inbox', {
   phoneNormalized:text('phone_normalized'), deliveryStatus:text('delivery_status'), receiveTime:integer('receive_time',{mode:'timestamp_ms'}),
   smsCount:integer('sms_count').notNull(), matchStatus:text('match_status').notNull(), matchedRequestId:text('matched_request_id'),
   rawSummary:text('raw_summary',{mode:'json'}).notNull(), receivedAt:integer('received_at',{mode:'timestamp_ms'}).notNull(),
-}, t=>[uniqueIndex('inbox_batch_seq_key').on(t.batchId,t.seqNo), index('inbox_match_status_idx').on(t.matchStatus,t.id)]);
+}, (table) => [
+  uniqueIndex('inbox_batch_seq_key').on(table.batchId,table.seqNo),
+  index('inbox_match_status_idx').on(table.matchStatus,table.id),
+  check('delivery_report_inbox_match_status_check',oneOf(table.matchStatus,matchStatuses)),
+]);
 
 export const deliveryReports = sqliteTable('delivery_reports', {
   id: integer().primaryKey({ autoIncrement: true }),

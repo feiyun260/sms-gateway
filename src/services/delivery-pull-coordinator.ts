@@ -96,7 +96,7 @@ export class DeliveryPullCoordinator {
             });
           }
       },
-      Math.max(30000, this.interval),
+      30000,
     );
     this.timer.unref();
   }

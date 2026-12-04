@@ -11,6 +11,11 @@ import { maskMobile } from '../utils/masking.ts';
 import { normalizePhone } from '../utils/phone.ts';
 import { identifierSchema } from '../utils/validation.ts';
 
+const inboxSummaryKeys = ['status', 'diffStatus', 'time', 'count'] as const;
+function safeInboxSummary(summary:Record<string,unknown>,diffStatus:string[]) {
+  return Object.fromEntries(inboxSummaryKeys.filter(key=>Object.hasOwn(summary,key)).map(key=>[key,key==='diffStatus'?diffStatus:summary[key]]));
+}
+
 export function parsedReport(row: ProviderDeliveryReport): ProviderDeliveryReportItem {
   const deliveryStatus =
     row.deliveryStatus === 'pending' || row.deliveryStatus === 'delivered' || row.deliveryStatus === 'failed'
@@ -47,7 +52,7 @@ export class DeliveryReportService {
         deliveryStatus: r.deliveryStatus,
         receiveTime: r.receiveTime,
         smsCount: r.smsCount,
-        rawSummary: { ...r.rawSummary, diffStatus: r.diffStatus },
+        rawSummary: safeInboxSummary(r.rawSummary, r.diffStatus),
         matchStatus:
           r.parseStatus === 'parsed'
             ? phoneNormalized && r.deliveryStatus
