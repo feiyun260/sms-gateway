@@ -4,7 +4,7 @@
 
 ## HTTP 契约
 
-网关提供鉴权发信、查单、回执和风控。暂无管理 HTTP 路由。
+网关提供鉴权发信、查单、回执、风控与轻量管理看板（`/admin` 与 `/api/admin/*`）。
 
 - `POST /api/v1/messages/send`：JSON 对象需提供 `appId`、`timestamp`（整数 Unix **秒**）、`nonce`、`requestId`、`templateCode`、`mobile`、`vars`、`signature`；可选 `provider`。`vars` 是字符串、数字或布尔值的键值对象。通道优先级：请求 → 模板 → 应用 → `SMS_PROVIDER`；未注册的通道不自动降级。
 - `GET /api/v1/messages/:requestId`：用 `X-App-Id`、`X-Timestamp`、`X-Nonce`、`X-Signature` 鉴权，只能查询本应用记录并返回最新可用回执。返回 `404` 不区分不存在和归属其他应用。
@@ -14,6 +14,14 @@
 - 开发用 `mock` 接受 JSON 数组，每项含 `providerRequestId`、`phone`、`deliveryStatus`（`delivered` / `failed` / `pending`）。可选 `receiveTime`（ISO 8601）、`smsCount`、`diffStatus`。模拟适配器不做厂商验签，生产默认不注册。
 - `GET /healthz`：保留 M1 的 `ok`、`status`、`storageDriver`、`defaultProvider`，新增 `providers` 和 `circuitBreakers`，不逐次探测数据库或供应商。
 - `GET /openapi.json`：返回 OpenAPI 3.1 文档。
+- `GET /admin`、`GET /admin/`：返回零构建单文件自适应管理看板（附 `X-Frame-Options: DENY` 与 `X-Content-Type-Options: nosniff`）。
+- `/api/admin/*`：管理看板接口（除 `POST /api/admin/auth/login` 外均须携带有效 `HttpOnly` 签名会话 Cookie，写操作校验同源 `Origin` / `Referer` 防 CSRF，绝不返回 `appSecret` 或明文手机号）：
+  - `POST /api/admin/auth/login`、`POST /api/admin/auth/logout`、`GET /api/admin/auth/me`
+  - `GET /api/admin/overview?hours=24|168|720`（总览 KPI、按应用汇总、Top 错误、失败模板、各通道健康与熔断快照）
+  - `GET /api/admin/messages`、`GET /api/admin/messages/:requestId`（脱敏 `mobileMasked` 审计检索与单条尝试/日志/回执详情）
+  - `GET /api/admin/config`（接入应用与模板只读视图，不含密钥）
+  - `POST /api/admin/providers/:name/pause`（人工暂停或恢复指定通道；进程内状态）
+  - `POST /api/admin/test-send`（非生产环境管理员在线联调发信，完整走模板渲染、熔断与审计；`NODE_ENV=production` 自动禁用）
 
 ### 签名、幂等与状态
 
@@ -42,7 +50,7 @@
 | `src/repositories/types.ts` | 领域类型与统一存储契约 |
 | `src/repositories/memory/`、`src/repositories/drizzle/` | 内存实现、数据库实现、方言 Schema 与初始迁移 |
 | `src/repositories/seed-data.ts` | 仅供开发和测试使用的脱敏示例 |
-| `src/routes/`、`src/middlewares/` | Hono 路由、请求上下文、IP 限流、错误响应及 OpenAPI |
+| `src/routes/`、`src/middlewares/`、`public/admin/` | Hono 路由、请求上下文、IP 限流、错误响应、OpenAPI 及轻量单文件管理看板 |
 | `src/services/` | 鉴权、模板、发信编排、回执、风控及管理员会话 |
 | `src/providers/` | 通道契约、注册表、环境配置工厂及适配器 |
 | `src/utils/` | 共享错误、签名、哈希、脱敏及结构化日志 |
@@ -95,5 +103,6 @@
 - `PROVIDER_TIMEOUT_MS` 是 HTTP 通道请求超时，默认 10000 毫秒。通用 Webhook 的 `WEBHOOK_CONFIG_JSON` 可单独配置 `timeoutMs`，完整配置结构见 `WebhookProviderConfig`。可选端点、签名、回调地址及会话令牌等变量见 `.env.example`。
 - `TRUST_PROXY` 默认关闭；它和 `SEED_DEMO_DATA` 接受 `true` / `1` 与 `false` / `0`。不显式设置种子开关时，非生产启用、生产禁用。
 - 生产启动禁止 `mock`、`memory`、空值或弱占位管理凭据；管理员密码至少 8 字符、会话密钥至少 24 字符；PostgreSQL 必须提供 `postgres://` 或 `postgresql://` URL。
-- `npm run check` 顺序运行开源脱敏扫描、TypeScript 检查和 Node 测试。默认验证 Memory、内存 SQLite、临时文件 SQLite 写入并重开以及 `/healthz`。可将 `TEST_DATABASE_URL` 指向**已迁移的空白一次性本地 PostgreSQL 测试库**，让共享套件额外验证 PostgreSQL；该套件会写入测试数据，不得指向业务数据库。
+- `npm run check` 顺序运行强化版开源脱敏扫描（覆盖私钥、GitHub PAT、阿里云/腾讯云/AWS/Twilio 凭据、非占位大陆手机号与公网 IPv4）、TypeScript 检查和 Node 测试。默认验证 Memory、内存 SQLite、临时文件 SQLite 写入并重开、核心发信/风控、10 大通道、管理看板 API 与 `/healthz`。可将 `TEST_DATABASE_URL` 指向**已迁移的空白一次性本地 PostgreSQL 测试库**，让共享套件额外验证 PostgreSQL；该套件会写入测试数据，不得指向业务数据库。
+- 容器与 CI：`Dockerfile`（`node:26-alpine`，非 root `node` 用户，仅装生产依赖直跑 `.ts`）、`docker-compose.yml`（默认 SQLite 单容器一键启动）、`docker-compose.postgres.yml`（Gateway + PostgreSQL 16 + 自动迁移组合）与 `.github/workflows/ci.yml`。
 - 日常开发基线为 `test`；未经明确授权不合入 `main`、不发布、不推送到公开远程仓库。
