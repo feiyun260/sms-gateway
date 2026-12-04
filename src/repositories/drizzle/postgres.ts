@@ -29,6 +29,8 @@ import {
   reportUpdate,
 } from './shared.ts';
 
+import { pgDeliveryRepositories } from './delivery-transactions.ts';
+
 type Database = PostgresJsDatabase | PgTransaction<PostgresJsQueryResultHKT, Record<string, never>, Record<string, never>>;
 
 function isRequestIdConflict(error: Error) {
@@ -43,13 +45,14 @@ export async function createPostgresRepositories(options: {
   const client = postgres(options.url);
   const close = () => client.end({ timeout: 5 });
   const db = drizzle(client);
+  const delivery = pgDeliveryRepositories(client);
   try {
     // Verify connectivity on startup, even when demo seeding is disabled.
     await client`select 1 from message_requests limit 0`;
     if (options.seed) {
       await db.transaction(async (tx) => {
         await tx.execute(sql`lock table partners, templates in share row exclusive mode`);
-        const repositories = buildRepositories(tx);
+        const repositories = buildRepositories(tx,delivery);
         if ((await tx.select({ id: partners.id }).from(partners).limit(1)).length === 0) {
           for (const row of seedData.partners) await repositories.partnerRepository.create(row);
         }
@@ -58,14 +61,14 @@ export async function createPostgresRepositories(options: {
         }
       });
     }
-    return { repositories: buildRepositories(db), close };
+    return { repositories: buildRepositories(db,delivery), close };
   } catch (error) {
     await close();
     throw error;
   }
 }
 
-function buildRepositories(db: Database): GatewayRepositories {
+function buildRepositories(db: Database, delivery: ReturnType<typeof pgDeliveryRepositories>): GatewayRepositories {
   const range = (since: Date, until?: Date) => rangeFilter(messageRequests.createdAt, since, until, (date) => date.toISOString());
 
   async function findPartners(appId?: string) {
@@ -176,6 +179,7 @@ function buildRepositories(db: Database): GatewayRepositories {
   };
 
   return {
+    ...delivery,
     partnerRepository: {
       async listAll() {
         return findPartners();

@@ -9,6 +9,7 @@ import { createRepositories } from '../../src/repositories/index.ts';
 
 const webhookConfig = JSON.stringify({ url: 'https://example.invalid/sms', bodyTemplate: { to: '{{mobile}}' } });
 const allChannels = {
+  IT1688_USERNAME: 'fixture-user', IT1688_PASSWORD: 'fixture-password', SMS_DEFAULT_SIGN_NAME:'Fixture',
   ALIYUN_ACCESS_KEY_ID: 'fixture-id', ALIYUN_ACCESS_KEY_SECRET: 'fixture-secret', ALIYUN_SIGN_NAME: 'Fixture',
   TENCENT_SECRET_ID: 'fixture-id', TENCENT_SECRET_KEY: 'fixture-secret',
   TENCENT_SMS_SDK_APP_ID: 'fixture-app', TENCENT_REGION: 'fixture-region',
@@ -35,11 +36,11 @@ async function fixture(settings: NodeJS.ProcessEnv = {}) {
   return { app, repositories };
 }
 
-test('the factory wires all ten fully configured channels into the default app registry', async () => {
+test('the factory wires all eleven fully configured channels into the default app registry', async () => {
   const settings = { ...allChannels, SMS_PROVIDER: 'aliyun' };
   const registry = createProviderRegistryFromEnv(loadEnv(settings));
   assert.deepEqual(registry.list().map(({ name }) => name).sort(), [
-    'aliyun', 'aws-sns', 'chuanglan', 'huawei', 'mock', 'tencent', 'twilio', 'vonage', 'webhook', 'yunpian',
+    'aliyun', 'aws-sns', 'chuanglan', 'huawei', 'it1688', 'mock', 'tencent', 'twilio', 'vonage', 'webhook', 'yunpian',
   ]);
   const { app } = await fixture(settings);
   const { providers, defaultProvider } = await (await app.request('/healthz')).json();
@@ -51,7 +52,7 @@ test('the factory omits mock in production unless it is explicitly requested', (
   const env = loadEnv({ ...allChannels, ...production });
   const names = (includeMock?: boolean) => createProviderRegistryFromEnv(env, { includeMock })
     .list().map(({ name }) => name);
-  assert.equal(names().length, 9);
+  assert.equal(names().length, 10);
   assert.ok(!names().includes('mock'));
   assert.ok(names(true).includes('mock'));
 });

@@ -1,3 +1,4 @@
+import { messageAudit } from '../cn-http.ts';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { identifierSchema, mobileSchema } from '../../utils/validation.ts';
@@ -62,7 +63,7 @@ export class MockSmsProvider implements SmsProvider {
     const startedAt = new Date(clock());
     const configured = this.options.outcome;
     const outcome = typeof configured === 'function' ? configured(input) : configured ?? 'success';
-    const audit = { startedAt, finishedAt: new Date(clock()), submitPayload: { ...input } };
+    const audit = { startedAt, finishedAt: new Date(clock()), submitPayload: messageAudit(input.mobile, input.requestId, input.content) };
     if (outcome !== 'success') {
       const { httpStatus, ...failure } = failures[outcome];
       return {

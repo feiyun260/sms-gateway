@@ -1,6 +1,8 @@
 import { createDuplicateRequestIdError } from '../../utils/app-error.ts';
 import { compareText, definedChanges, normalizeLimit, timestamps } from '../query-utils.ts';
 import { seedData } from '../seed-data.ts';
+import { classifyObservation, selectParent } from '../delivery-match.ts';
+import type { InboxInput, MatchStatus, PullState } from '../types.ts';
 import { failureStatuses } from '../types.ts';
 import type {
   AppSummary,
@@ -16,9 +18,8 @@ import type {
   Template,
 } from '../types.ts';
 
-const byNewest = (a: MessageRequest, b: MessageRequest) => (
-  b.createdAt.getTime() - a.createdAt.getTime() || b.id - a.id
-);
+const byNewest = (a: MessageRequest, b: MessageRequest) =>
+  b.createdAt.getTime() - a.createdAt.getTime() || b.id - a.id;
 const failed = (row: MessageRequest) => failureStatuses.some((status) => row.status === status);
 
 function group<T, K extends string>(rows: T[], key: (row: T) => K): Map<K, T[]> {
@@ -40,6 +41,14 @@ export function createMemoryRepositories({ seed = false } = {}): GatewayReposito
   const attempts: MessageAttempt[] = [];
   const logs: ProviderResponseLog[] = [];
   const reports: DeliveryReport[] = [];
+  const batches = new Map<
+    string,
+    {
+      name: string;
+      items: (Omit<InboxInput, 'matchStatus'> & { matchStatus: MatchStatus; matchedRequestId: string | null })[];
+    }
+  >();
+  const pullStates = new Map<string, PullState>();
   const nonces: RequestNonce[] = [];
 
   function insert<T extends { id: number }>(rows: T[], input: Omit<T, 'id'>): T {
@@ -69,17 +78,86 @@ export function createMemoryRepositories({ seed = false } = {}): GatewayReposito
     for (const row of seedData.templates) insert(templates, { ...row, ...timestamps({}) });
   }
 
-  const range = (since: Date, until?: Date) => requests.filter((row) => (
-    row.createdAt >= since && (until === undefined || row.createdAt < until)
-  ));
-  const errors = (since: Date, until?: Date) => range(since, until).flatMap((row) => (
-    row.errorCode ? [{ appId: row.appId, errorCode: row.errorCode }] : []
-  ));
-  const recent = (limit: number, filter: (row: MessageRequest) => boolean) => structuredClone(
-    requests.filter(filter).sort(byNewest).slice(0, normalizeLimit(limit)),
-  );
+  const range = (since: Date, until?: Date) =>
+    requests.filter((row) => row.createdAt >= since && (until === undefined || row.createdAt < until));
+  const errors = (since: Date, until?: Date) =>
+    range(since, until).flatMap((row) => (row.errorCode ? [{ appId: row.appId, errorCode: row.errorCode }] : []));
+  const recent = (limit: number, filter: (row: MessageRequest) => boolean) =>
+    structuredClone(requests.filter(filter).sort(byNewest).slice(0, normalizeLimit(limit)));
 
   return {
+    inboxRepository: {
+      async persistInboxBatch(id, name, items) {
+        if (batches.has(id)) throw new Error('Duplicate batch');
+        batches.set(id, { name, items: structuredClone(items.map((r) => ({ ...r, matchedRequestId: null }))) });
+      },
+      async reconcileInboxItems(id) {
+        const results: MatchStatus[] = [];
+        for (const [batch, { name, items }] of batches) {
+          if (id !== undefined && batch !== id) continue;
+          for (const item of items) {
+            if (item.matchStatus !== 'pending' && item.matchStatus !== 'unmatched') continue;
+            const candidates = new Map(
+              requests
+                .filter((r) => r.providerName === name && r.providerRequestId === item.providerRequestId)
+                .map((r) => [r.requestId, { requestId: r.requestId, mobile: r.mobile }]),
+            );
+            const parent = selectParent([...candidates.values()], item.phoneNormalized);
+            const existing = reports.find(
+              (r) => r.providerName === name && r.providerRequestId === item.providerRequestId,
+            );
+            const decision = 'status' in parent ? parent : classifyObservation(parent, item, existing);
+            if (decision.status === 'matched' && !('status' in parent)) {
+              const values = {
+                requestId: parent.requestId,
+                providerName: name,
+                providerRequestId: item.providerRequestId!,
+                phone: parent.mobile,
+                deliveryStatus: item.deliveryStatus!,
+                receiveTime: item.receiveTime,
+                smsCount: item.smsCount,
+                diffStatus: Array.isArray(item.rawSummary.diffStatus) ? item.rawSummary.diffStatus : [],
+                rawPayload: item.rawSummary,
+                updatedAt: new Date(),
+              };
+              if (existing) Object.assign(existing, values);
+              else insert(reports, { ...values, createdAt: new Date() });
+            }
+            item.matchStatus = decision.status;
+            item.matchedRequestId = decision.requestId;
+            results.push(decision.status);
+          }
+        }
+        return results;
+      },
+    },
+    pullStateRepository: {
+      async list() {
+        return structuredClone([...pullStates.values()]);
+      },
+      async control(name, enabled, interval, now, defaultInterval = 60000) {
+        const old = pullStates.get(name);
+        const state = {
+          providerName: name,
+          enabled,
+          minIntervalMs: interval ?? old?.minIntervalMs ?? defaultInterval,
+          lastPulledAt: old?.lastPulledAt ?? null,
+          updatedAt: now,
+        };
+        if (state.minIntervalMs < 30000) throw new Error('Invalid pull interval');
+        pullStates.set(name, state);
+        return structuredClone(state);
+      },
+      async reserve(name, now) {
+        const state = pullStates.get(name);
+        if (!state?.enabled) return 'disabled';
+        if (state.lastPulledAt && now.getTime() - state.lastPulledAt.getTime() < state.minIntervalMs)
+          return 'cooldown';
+        state.lastPulledAt = now;
+        state.updatedAt = now;
+        return 'claimed';
+      },
+    },
     partnerRepository: {
       async listAll() {
         return structuredClone(partners);
@@ -125,8 +203,12 @@ export function createMemoryRepositories({ seed = false } = {}): GatewayReposito
         return structuredClone(requests.find((row) => row.requestId === requestId));
       },
       async findByProviderRequestId(providerRequestId, providerName) {
-        return recent(1, (row) => row.providerRequestId === providerRequestId
-          && (providerName === undefined || row.providerName === providerName))[0];
+        return recent(
+          1,
+          (row) =>
+            row.providerRequestId === providerRequestId &&
+            (providerName === undefined || row.providerName === providerName),
+        )[0];
       },
       async findMessagesByMobile({ mobile, limit }) {
         return recent(limit, (row) => row.mobile.endsWith(mobile));
@@ -135,19 +217,24 @@ export function createMemoryRepositories({ seed = false } = {}): GatewayReposito
         return recent(limit, (row) => failed(row) && (appId === undefined || row.appId === appId));
       },
       async listRecent({ limit, appId, status, providerName, query }) {
-        return recent(limit, (row) => (
-          (appId === undefined || row.appId === appId)
-          && (status === undefined || row.status === status)
-          && (providerName === undefined || row.providerName === providerName)
-          && (!query || [row.requestId, row.mobile, row.templateCode].some((value) => value.includes(query)))
-        ));
+        return recent(
+          limit,
+          (row) =>
+            (appId === undefined || row.appId === appId) &&
+            (status === undefined || row.status === status) &&
+            (providerName === undefined || row.providerName === providerName) &&
+            (!query || [row.requestId, row.mobile, row.templateCode].some((value) => value.includes(query))),
+        );
       },
       async summarizeByApp({ since, until }) {
         const results: AppSummary[] = [];
         for (const [appId, rows] of group(range(since, until), (row) => row.appId)) {
           const counts = group(rows, (row) => row.status);
           const count = (status: RequestStatus) => counts.get(status)?.length ?? 0;
-          const lastSeen = rows.reduce((latest, row) => row.createdAt > latest ? row.createdAt : latest, rows[0].createdAt);
+          const lastSeen = rows.reduce(
+            (latest, row) => (row.createdAt > latest ? row.createdAt : latest),
+            rows[0].createdAt,
+          );
           results.push({
             appId,
             accepted: count('accepted'),
@@ -172,19 +259,32 @@ export function createMemoryRepositories({ seed = false } = {}): GatewayReposito
           .slice(0, normalizeLimit(limit));
       },
       async summarizeErrorsByApp({ since, until, limit }) {
-        return [...group(errors(since, until), (row) => row.appId)].flatMap(([appId, rows]) => (
-          [...group(rows, (row) => row.errorCode)].map(([errorCode, matches]) => ({
-            appId, errorCode, total: matches.length,
-          }))
-        )).sort((a, b) => b.total - a.total || compareText(a.appId, b.appId) || compareText(a.errorCode, b.errorCode))
+        return [...group(errors(since, until), (row) => row.appId)]
+          .flatMap(([appId, rows]) =>
+            [...group(rows, (row) => row.errorCode)].map(([errorCode, matches]) => ({
+              appId,
+              errorCode,
+              total: matches.length,
+            })),
+          )
+          .sort(
+            (a, b) => b.total - a.total || compareText(a.appId, b.appId) || compareText(a.errorCode, b.errorCode),
+          )
           .slice(0, normalizeLimit(limit));
       },
       async summarizeFailedTemplatesByApp({ since, until, limit }) {
-        return [...group(range(since, until).filter(failed), (row) => row.appId)].flatMap(([appId, rows]) => (
-          [...group(rows, (row) => row.templateCode)].map(([templateCode, matches]) => ({
-            appId, templateCode, total: matches.length,
-          }))
-        )).sort((a, b) => b.total - a.total || compareText(a.appId, b.appId) || compareText(a.templateCode, b.templateCode))
+        return [...group(range(since, until).filter(failed), (row) => row.appId)]
+          .flatMap(([appId, rows]) =>
+            [...group(rows, (row) => row.templateCode)].map(([templateCode, matches]) => ({
+              appId,
+              templateCode,
+              total: matches.length,
+            })),
+          )
+          .sort(
+            (a, b) =>
+              b.total - a.total || compareText(a.appId, b.appId) || compareText(a.templateCode, b.templateCode),
+          )
           .slice(0, normalizeLimit(limit));
       },
     },
@@ -194,8 +294,11 @@ export function createMemoryRepositories({ seed = false } = {}): GatewayReposito
         return insert(attempts, { ...input, createdAt: input.createdAt ?? new Date() });
       },
       async findByRequestId(requestId) {
-        return structuredClone(attempts.filter((row) => row.requestId === requestId)
-          .sort((a, b) => a.attemptNo - b.attemptNo || a.id - b.id));
+        return structuredClone(
+          attempts
+            .filter((row) => row.requestId === requestId)
+            .sort((a, b) => a.attemptNo - b.attemptNo || a.id - b.id),
+        );
       },
     },
     providerResponseLogRepository: {
@@ -204,33 +307,40 @@ export function createMemoryRepositories({ seed = false } = {}): GatewayReposito
         return insert(logs, { ...input, createdAt: input.createdAt ?? new Date() });
       },
       async findByRequestId(requestId) {
-        return structuredClone(logs.filter((row) => row.requestId === requestId)
-          .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime() || a.id - b.id));
+        return structuredClone(
+          logs
+            .filter((row) => row.requestId === requestId)
+            .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime() || a.id - b.id),
+        );
       },
     },
     deliveryReportRepository: {
       async upsert(input) {
         requireRequest(input.requestId);
-        const existing = reports.find((row) => (
-          row.providerName === input.providerName && row.providerRequestId === input.providerRequestId
-        ));
+        const existing = reports.find(
+          (row) => row.providerName === input.providerName && row.providerRequestId === input.providerRequestId,
+        );
         if (!existing) return insert(reports, { ...input, ...timestamps(input) });
-        Object.assign(existing, structuredClone({
-          ...input,
-          createdAt: existing.createdAt,
-          updatedAt: input.updatedAt ?? new Date(),
-        }));
+        Object.assign(
+          existing,
+          structuredClone({
+            ...input,
+            createdAt: existing.createdAt,
+            updatedAt: input.updatedAt ?? new Date(),
+          }),
+        );
         return structuredClone(existing);
       },
       async findLatestByRequestId(requestId) {
         const time = (row: DeliveryReport) => (row.receiveTime ?? row.updatedAt ?? row.createdAt).getTime();
-        return structuredClone(reports.filter((row) => row.requestId === requestId)
-          .sort((a, b) => time(b) - time(a) || b.id - a.id)[0]);
+        return structuredClone(
+          reports.filter((row) => row.requestId === requestId).sort((a, b) => time(b) - time(a) || b.id - a.id)[0],
+        );
       },
       async findByProviderRequestId(providerName, providerRequestId) {
-        return structuredClone(reports.find((row) => (
-          row.providerName === providerName && row.providerRequestId === providerRequestId
-        )));
+        return structuredClone(
+          reports.find((row) => row.providerName === providerName && row.providerRequestId === providerRequestId),
+        );
       },
     },
     nonceRepository: {

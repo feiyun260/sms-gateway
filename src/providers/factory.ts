@@ -5,6 +5,7 @@ import { assertProviderEndpointSafety, providerEnvValue } from '../config/provid
 import { AliyunSmsProvider } from './aliyun/adapter.ts';
 import { AwsSnsSmsProvider } from './aws-sns/adapter.ts';
 import { ChuanglanSmsProvider } from './chuanglan/adapter.ts';
+import { It1688SmsProvider } from './it1688/adapter.ts';
 import { HuaweiSmsProvider } from './huawei/adapter.ts';
 import { MockSmsProvider } from './mock/adapter.ts';
 import { ProviderRegistry } from './registry.ts';
@@ -93,6 +94,10 @@ function prepareProvider(env: AppEnv, channel: Channel, clock?: () => number): (
   };
 
   switch (channel) {
+    case 'it1688': {
+      const config = required('IT1688_USERNAME', 'IT1688_PASSWORD');
+      return () => new It1688SmsProvider({ ...http, username: config.IT1688_USERNAME, password: config.IT1688_PASSWORD, baseUrl: env.IT1688_BASE_URL });
+    }
     case 'aliyun': {
       const config = required('ALIYUN_ACCESS_KEY_ID', 'ALIYUN_ACCESS_KEY_SECRET', 'ALIYUN_SIGN_NAME');
       return () => new AliyunSmsProvider({

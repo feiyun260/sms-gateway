@@ -20,6 +20,14 @@ export function canonicalMessageRequest(input: MessageSignatureInput): string {
   return canonicalJson({ appId, timestamp, nonce, requestId, templateCode, mobile, vars, provider });
 }
 
+export function canonicalLegacyMessageRequest({appId, mobile, nonce, templateCode, timestamp, vars}: MessageSignatureInput): string {
+  return `appId=${appId}&mobile=${mobile}&nonce=${nonce}&templateCode=${templateCode}&timestamp=${timestamp}&vars=${canonicalJson(vars)}`;
+}
+
+export function verifyLegacyMessageRequestSignature(payload: MessageSignatureInput & {signature: string}, secret: string): boolean {
+  return /^[a-f0-9]{64}$/.test(payload.signature) && verifyHmacHex(canonicalLegacyMessageRequest(payload), secret, payload.signature);
+}
+
 export function hmacHex(value: string, secret: string): string {
   return createHmac('sha256', secret).update(value, 'utf8').digest('hex');
 }

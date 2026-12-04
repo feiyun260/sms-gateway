@@ -3,12 +3,13 @@ import type { Template } from '../repositories/types.ts';
 import { AppError, clientError } from './app-error.ts';
 
 const rules = z.object({
-  type: z.enum(['string', 'number', 'integer', 'boolean']).default('string'),
+  type: z.enum(['string', 'number', 'integer', 'boolean', 'scalar']).default('string'),
   required: z.boolean().default(true),
   maxLength: z.number().int().nonnegative().optional(),
 });
 
 const valueSchemas = {
+  scalar: z.union([z.string(), z.number(), z.boolean()]),
   string: z.string(),
   number: z.number(),
   integer: z.number().int(),

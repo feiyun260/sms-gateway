@@ -31,6 +31,8 @@ import {
   reportUpdate,
 } from './shared.ts';
 
+import { sqliteDeliveryRepositories } from './delivery-transactions.ts';
+
 type Database = SqliteRemoteDatabase;
 const initialSchema = new URL('./migrations/sqlite_initial.sql', import.meta.url);
 
@@ -86,7 +88,7 @@ export async function createSqliteRepositories(options: {
       executeRemote,
       async (queries) => transaction(() => queries.map(({ sql, params, method }) => execute(sql, params, method))),
     );
-    const repositories = buildRepositories(db);
+    const repositories = buildRepositories(db, sqliteDeliveryRepositories(connection,transaction));
     if (seed) await seedSqlite(db);
     return {
       repositories,
@@ -137,7 +139,7 @@ async function seedSqlite(db: Database): Promise<void> {
   await db.batch([partnerInsert, allowlistInsert, templateInsert]);
 }
 
-function buildRepositories(db: Database): GatewayRepositories {
+function buildRepositories(db: Database, delivery: ReturnType<typeof sqliteDeliveryRepositories>): GatewayRepositories {
   const range = (since: Date, until?: Date) => rangeFilter(messageRequests.createdAt, since, until, (date) => date.getTime());
 
   async function findPartners(appId?: string) {
@@ -248,6 +250,7 @@ function buildRepositories(db: Database): GatewayRepositories {
   };
 
   return {
+    ...delivery,
     partnerRepository: {
       async listAll() {
         return findPartners();

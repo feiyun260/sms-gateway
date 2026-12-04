@@ -49,7 +49,7 @@ export interface MessageRequest extends MutableEntity {
   templateCode: string;
   mobile: string;
   mobileMasked: string;
-  varsJson: Record<string, string>;
+  varsJson: Record<string, string | number | boolean>;
   renderedContent: string | null;
   status: RequestStatus;
   providerName: string | null;
@@ -206,7 +206,25 @@ export interface NonceRepository {
   claim(appId: string, nonce: string, expiredAt: Date, now?: Date): Promise<boolean>;
 }
 
+export const matchStatuses = ['pending','matched','ignored_stale','unmatched','missing_id','invalid_format','conflict','error'] as const;
+export type MatchStatus = typeof matchStatuses[number];
+export interface InboxInput {
+  providerRequestId:string|null; phoneMasked:string; phoneNormalized:string|null; deliveryStatus:'pending'|'delivered'|'failed'|null;
+  receiveTime:Date|null; smsCount:number; rawSummary:Record<string,unknown>; matchStatus:'pending'|'missing_id'|'invalid_format';
+}
+export interface InboxRepository {
+  persistInboxBatch(batchId:string,providerName:string,items:InboxInput[],receivedAt:Date):Promise<void>;
+  reconcileInboxItems(batchId?:string):Promise<MatchStatus[]>;
+}
+export interface PullState {providerName:string; enabled:boolean; minIntervalMs:number; lastPulledAt:Date|null; updatedAt:Date}
+export interface PullStateRepository {
+  list():Promise<PullState[]>;
+  control(name:string, enabled:boolean, minIntervalMs:number|undefined, now:Date, defaultInterval?:number):Promise<PullState>;
+  reserve(name:string,now:Date):Promise<'disabled'|'claimed'|'cooldown'>;
+}
 export interface GatewayRepositories {
+  inboxRepository:InboxRepository;
+  pullStateRepository:PullStateRepository;
   partnerRepository: PartnerRepository;
   templateRepository: TemplateRepository;
   requestRepository: RequestRepository;

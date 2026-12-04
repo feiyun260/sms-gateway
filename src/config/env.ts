@@ -8,6 +8,7 @@ const booleanFromEnv = z.stringbool({
 
 export const providerNames = [
   'mock',
+  'it1688',
   'webhook',
   'aliyun',
   'tencent',
@@ -45,6 +46,12 @@ const schema = z.object({
   PORT: positiveInteger.max(65535).default(3000),
   LOG_LEVEL: z.string().default('info'),
   TRUST_PROXY: booleanFromEnv.default(false),
+  PROXY_SHARED_SECRET: optionalValue,
+  LEGACY_V1_COMPAT_APP_IDS: z.string().default('').transform((value) => [...new Set(value.split(',').map(id => id.trim()).filter(Boolean))]),
+  DELIVERY_PULL_INTERVAL_MS: positiveInteger.min(30000).default(60000),
+  IT1688_BASE_URL: z.url({ protocol: /^https?$/ }).default('https://send.it1688.com.cn:8443/sms'),
+  IT1688_USERNAME: optionalValue,
+  IT1688_PASSWORD: optionalValue,
   STORAGE_DRIVER: z.enum(['memory', 'sqlite', 'postgres']).default('sqlite'),
   SQLITE_PATH: z.string().min(1).default('./data/sms-gateway.db'),
   DATABASE_URL: z.string().optional(),

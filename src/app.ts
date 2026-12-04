@@ -11,6 +11,7 @@ import { adminRoutes, serveAdminPage } from './routes/admin.ts';
 import { apiV1Routes } from './routes/api-v1.ts';
 import { healthRoutes } from './routes/health.ts';
 import { openApiRoutes } from './routes/openapi.ts';
+import { DeliveryPullCoordinator } from './services/delivery-pull-coordinator.ts';
 import { DeliveryReportService } from './services/delivery-report-service.ts';
 import { MessageService } from './services/message-service.ts';
 import { ProviderHealthGate } from './services/provider-health-gate.ts';
@@ -48,6 +49,7 @@ export function createApp({ env, repositories, providerRegistry, clock = Date.no
   const messages = new MessageService({ env, registry, repositories, security, templates, applicationRate, health, semaphore, clock });
   const delivery = new DeliveryReportService(repositories, registry);
 
+  const pullCoordinator = new DeliveryPullCoordinator(registry, delivery, repositories.pullStateRepository, env.DELIVERY_PULL_INTERVAL_MS, clock);
   const app = new Hono<RequestContext>();
   app.use('*', requestContext(env, logger, clock));
   app.use('/api/v1/*', ipRateLimit(ipRate));
@@ -63,6 +65,6 @@ export function createApp({ env, repositories, providerRegistry, clock = Date.no
   app.route('/api/v1', apiV1Routes(messages, security, delivery, env.DELIVERY_WEBHOOK_SECRET, env));
   app.get('/admin', serveAdminPage);
   app.get('/admin/', serveAdminPage);
-  app.route('/api/admin', adminRoutes({ env, repositories, registry, messages, health, clock }));
-  return app;
+  app.route('/api/admin', adminRoutes({ env, repositories, registry, messages, health, clock, pullCoordinator }));
+  return Object.assign(app, {pullCoordinator});
 }

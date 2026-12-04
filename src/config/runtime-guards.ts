@@ -6,7 +6,7 @@ function isUnsafe(value: string, minimumLength: number): boolean {
   return value.trim().length < minimumLength || isPlaceholder(value);
 }
 
-export function assertRuntimeSafety(env: AppEnv): void {
+export function assertRuntimeSafety(env: AppEnv, usesSignFallback = false): void {
   if (env.NODE_ENV !== 'production') return;
 
   if (env.SMS_PROVIDER === 'mock') {
@@ -23,6 +23,13 @@ export function assertRuntimeSafety(env: AppEnv): void {
   }
   if (env.STORAGE_DRIVER === 'postgres') {
     requirePostgresUrl(env.DATABASE_URL);
+  }
+  if (env.TRUST_PROXY && isUnsafe(env.PROXY_SHARED_SECRET ?? '', 32)) {
+    throw new Error('Production PROXY_SHARED_SECRET is unsafe');
+  }
+  if ((usesSignFallback || env.SMS_PROVIDER === 'it1688' || (env.IT1688_USERNAME && env.IT1688_PASSWORD))
+    && (isUnsafe(env.SMS_DEFAULT_SIGN_NAME, 1) || env.SMS_DEFAULT_SIGN_NAME.trim().toLowerCase() === 'yourapp')) {
+    throw new Error('Production SMS_DEFAULT_SIGN_NAME is unsafe');
   }
   assertProviderEndpointSafety(env);
   assertRequiredProviderEnv(env);

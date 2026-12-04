@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createApp } from '../../src/app.ts';
-import { DeliveryReportService } from '../../src/services/delivery-report-service.ts';
 import { ProviderHealthGate } from '../../src/services/provider-health-gate.ts';
 import { loadEnv } from '../../src/config/env.ts';
 import { MockSmsProvider } from '../../src/providers/mock/adapter.ts';
@@ -225,10 +224,11 @@ test('two simultaneous new sends with the same ID reconcile the unique constrain
 test('a pulled mock receipt is persisted and the queue drains', async () => {
   const { send, query, repositories, registry } = await fixture();
   assert.equal((await send()).status, 200);
-  const delivery = new DeliveryReportService(repositories, registry);
-  assert.deepEqual(await delivery.pullFromProvider('mock', 1), { received: 1, upserted: 1, unmatched: 0 });
+  const coordinator = createApp({env:loadEnv({}),repositories,providerRegistry:registry}).pullCoordinator;
+  await coordinator.control('mock',{enabled:true});
+  assert.deepEqual(await coordinator.pull('mock', 1), { received: 1, upserted: 1, unmatched: 0 });
   assert.equal((await (await query()).json()).data.delivery.deliveryStatus, 'delivered');
-  assert.deepEqual(await delivery.pullFromProvider('mock'), { received: 0, upserted: 0, unmatched: 0 });
+  await assert.rejects(coordinator.pull('mock'), {code:'PULL_COOLDOWN_ACTIVE'});
 });
 
 test('template rejection is persisted without contacting the provider and replays as a previous failure', async () => {

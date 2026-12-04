@@ -107,6 +107,16 @@ CREATE TABLE IF NOT EXISTS request_nonces (
 CREATE INDEX IF NOT EXISTS request_nonces_expired_at_idx ON request_nonces (expired_at);
 CREATE UNIQUE INDEX IF NOT EXISTS request_nonces_app_id_nonce_key ON request_nonces (app_id, nonce);
 
+CREATE TABLE IF NOT EXISTS provider_pull_state (
+  provider_name TEXT PRIMARY KEY, enabled INTEGER NOT NULL CHECK (enabled IN (0,1)), min_interval_ms INTEGER NOT NULL CHECK (min_interval_ms >= 30000), last_pulled_at INTEGER, updated_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS delivery_report_inbox (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, batch_id TEXT NOT NULL, seq_no INTEGER NOT NULL, provider_name TEXT NOT NULL,
+  provider_request_id TEXT, phone_masked TEXT NOT NULL, phone_normalized TEXT, delivery_status TEXT, receive_time INTEGER,
+  sms_count INTEGER NOT NULL, match_status TEXT NOT NULL CHECK (match_status IN ('pending','matched','ignored_stale','unmatched','missing_id','invalid_format','conflict','error')),
+  matched_request_id TEXT, raw_summary TEXT NOT NULL, received_at INTEGER NOT NULL, UNIQUE(batch_id, seq_no)
+);
+CREATE INDEX IF NOT EXISTS inbox_match_status_idx ON delivery_report_inbox(match_status,id);
 CREATE TABLE IF NOT EXISTS delivery_reports (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   request_id TEXT NOT NULL REFERENCES message_requests (request_id) ON DELETE CASCADE,

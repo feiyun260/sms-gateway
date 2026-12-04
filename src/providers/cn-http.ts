@@ -171,7 +171,7 @@ export function messageAudit(mobile: string, requestId: string, content: string)
   return { mobile: maskMobile(mobile), requestId: maskSensitive(requestId), contentLength: content.length };
 }
 
-function reportDate(value: unknown): Date | null {
+export function reportDate(value: unknown): Date | null {
   const raw = text(value);
   if (!raw) {
     return null;

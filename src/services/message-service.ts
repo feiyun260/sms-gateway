@@ -1,9 +1,15 @@
 import type { AppEnv } from '../config/env.ts';
 import type { ProviderRegistry } from '../providers/registry.ts';
-import type { ProviderFailure, ProviderSubmitInput, ProviderSubmitResult, SmsProvider } from '../providers/types.ts';
+import type {
+  ProviderFailure,
+  ProviderSubmitInput,
+  ProviderSubmitResult,
+  SmsProvider,
+} from '../providers/types.ts';
 import type { GatewayRepositories, MessageRequest } from '../repositories/types.ts';
 import { AppError, clientError, isDuplicateRequestIdError, toAppError } from '../utils/app-error.ts';
-import { maskMobile } from '../utils/masking.ts';
+import { messageAudit } from '../providers/cn-http.ts';
+import { maskMobile, maskSensitive } from '../utils/masking.ts';
 import { hashMessageRequest } from '../utils/request-hash.ts';
 import type { ProviderHealthGate } from './provider-health-gate.ts';
 import type { ProviderSemaphore } from './provider-semaphore.ts';
@@ -33,6 +39,16 @@ function describe(row: MessageRequest) {
     providerRequestId: row.providerRequestId,
     acceptedAt: row.acceptedAt?.toISOString() ?? null,
     errorCode: row.errorCode,
+    errorMessage: row.errorMessage
+      ? String(
+          maskSensitive(
+            [row.renderedContent, ...Object.values(row.varsJson).map(String)].reduce<string>(
+              (msg, value) => (value ? msg.replaceAll(value, '[REDACTED]') : msg),
+              row.errorMessage,
+            ),
+          ),
+        )
+      : null,
   };
 }
 
@@ -73,9 +89,14 @@ export class MessageService {
     this.deps = deps;
   }
 
-  async send(raw: unknown, sourceIp: string | null) {
+  async send(
+    raw: unknown,
+    sourceIp: string | null,
+    authenticated?: (appId: string, protocol: 'standard' | 'legacy_v1') => void,
+  ) {
     const { env, registry, security, repositories, templates, applicationRate, health, clock } = this.deps;
-    const { request, partner } = await security.validate(raw, sourceIp);
+    const { request, partner, protocol } = await security.validate(raw, sourceIp);
+    authenticated?.(request.appId, protocol);
     const { requestId, appId, templateCode, mobile, vars } = request;
     const hash = hashMessageRequest(request);
     const existing = await repositories.requestRepository.findByRequestId(requestId);
@@ -96,10 +117,14 @@ export class MessageService {
     let row: MessageRequest;
     try {
       row = await repositories.requestRepository.create({
-        requestId, appId, templateCode, mobile, sourceIp,
+        requestId,
+        appId,
+        templateCode,
+        mobile,
+        sourceIp,
         partnerId: partner.id,
         mobileMasked: maskMobile(mobile),
-        varsJson: Object.fromEntries(Object.entries(vars).map(([key, value]) => [key, String(value)])),
+        varsJson: vars,
         renderedContent: null,
         status: 'received',
         providerName: provider.name,
@@ -123,7 +148,11 @@ export class MessageService {
 
     let result: ProviderSubmitResult;
     try {
-      if (mobile.startsWith('+') && !/^\+861[3-9]\d{9}$/.test(mobile) && !provider.capabilities.supportsInternational) {
+      if (
+        mobile.startsWith('+') &&
+        !/^\+861[3-9]\d{9}$/.test(mobile) &&
+        !provider.capabilities.supportsInternational
+      ) {
         throw clientError(400, 'INTERNATIONAL_NOT_SUPPORTED', 'Provider does not support international numbers');
       }
       const rendered = templates.render(template, vars);
@@ -137,7 +166,14 @@ export class MessageService {
       await repositories.requestRepository.update(requestId, {
         status: 'rejected',
         errorCode: appError.code,
-        errorMessage: appError.message,
+        errorMessage: String(
+          maskSensitive(
+            [request.mobile, ...Object.values(request.vars).map(String), request.requestId].reduce<string>(
+              (message, value) => (value ? message.replaceAll(value, '[REDACTED]') : message),
+              appError.message,
+            ),
+          ),
+        ),
         updatedAt: new Date(clock()),
       });
       throw appError;
@@ -156,16 +192,19 @@ export class MessageService {
     try {
       await this.audit(requestId, provider.name, result);
     } catch (auditError) {
-      const errorName = auditError instanceof Error && /^[A-Za-z0-9_.-]{1,64}$/.test(auditError.name)
-        ? auditError.name
-        : 'AuditPersistenceError';
-      console.error(JSON.stringify({
-        level: 'error',
-        event: 'message_audit_persistence_failed',
-        requestId,
-        providerName: provider.name,
-        errorName,
-      }));
+      const errorName =
+        auditError instanceof Error && /^[A-Za-z0-9_.-]{1,64}$/.test(auditError.name)
+          ? auditError.name
+          : 'AuditPersistenceError';
+      console.error(
+        JSON.stringify({
+          level: 'error',
+          event: 'message_audit_persistence_failed',
+          requestId,
+          providerName: provider.name,
+          errorName,
+        }),
+      );
     }
     if (error) {
       throw error;
@@ -174,7 +213,7 @@ export class MessageService {
   }
 
   private replay(row: MessageRequest, appId: string, hash: string) {
-    if (row.appId !== appId || row.requestHash !== hash) {
+    if (row.appId !== appId || row.requestHash === null || row.requestHash !== hash) {
       throw clientError(409, 'REQUEST_DUPLICATED', 'The request ID is already in use');
     }
     return replayResult(row);
@@ -189,11 +228,13 @@ export class MessageService {
     const delivery = await deliveryReportRepository.findLatestByRequestId(requestId);
     return {
       ...describe(row),
-      delivery: delivery ? {
-        deliveryStatus: delivery.deliveryStatus,
-        receiveTime: delivery.receiveTime?.toISOString() ?? null,
-        smsCount: delivery.smsCount,
-      } : null,
+      delivery: delivery
+        ? {
+            deliveryStatus: delivery.deliveryStatus,
+            receiveTime: delivery.receiveTime?.toISOString() ?? null,
+            smsCount: delivery.smsCount,
+          }
+        : null,
     };
   }
 
@@ -213,13 +254,15 @@ export class MessageService {
           if (failureClass === 'relay_client' || failureClass === 'relay_transient') {
             throw appError;
           }
-          const failure = failureClass ? {
-            failureClass,
-            code: appError.code,
-            action: appError.action,
-            retryable: appError.retryable,
-            retryAfterSeconds: appError.retryAfterSeconds,
-          } : uncertainProviderFailure();
+          const failure = failureClass
+            ? {
+                failureClass,
+                code: appError.code,
+                action: appError.action,
+                retryable: appError.retryable,
+                retryAfterSeconds: appError.retryAfterSeconds,
+              }
+            : uncertainProviderFailure();
           result = {
             accepted: false,
             failure,
@@ -227,12 +270,14 @@ export class MessageService {
             httpStatus: null,
             providerCode: null,
             providerMessage: null,
-            submitPayload: { ...input },
+            submitPayload: messageAudit(input.mobile, input.requestId, input.content),
             responseBody: null,
             startedAt,
             finishedAt: new Date(clock()),
           };
         }
+        // The attempt table only accepts our own allowlisted summary, even for third-party adapters.
+        result = { ...result, submitPayload: messageAudit(input.mobile, input.requestId, input.content) };
         complete(result.accepted ? 'success' : result.failure);
         return result;
       } finally {
@@ -246,7 +291,8 @@ export class MessageService {
   private async audit(requestId: string, providerName: string, result: ProviderSubmitResult): Promise<void> {
     const { attemptRepository, providerResponseLogRepository } = this.deps.repositories;
     await attemptRepository.create({
-      requestId, providerName,
+      requestId,
+      providerName,
       attemptNo: 1,
       submitPayload: result.submitPayload,
       httpStatus: result.httpStatus,
@@ -259,7 +305,8 @@ export class MessageService {
     });
     if (result.httpStatus !== null && result.responseBody !== null) {
       await providerResponseLogRepository.create({
-        requestId, providerName,
+        requestId,
+        providerName,
         httpStatus: result.httpStatus,
         responseBody: result.responseBody,
       });

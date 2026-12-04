@@ -6,7 +6,6 @@ import { MockSmsProvider } from '../../src/providers/mock/adapter.ts';
 import { ProviderRegistry } from '../../src/providers/registry.ts';
 import type { ProviderSubmitInput } from '../../src/providers/types.ts';
 import { createRepositories } from '../../src/repositories/index.ts';
-import { DeliveryReportService } from '../../src/services/delivery-report-service.ts';
 import { signMessageRequest } from '../../src/utils/signature.ts';
 
 const base = '/api/admin';
@@ -86,7 +85,7 @@ async function fixture(settings: NodeJS.ProcessEnv = {}) {
   };
   return {
     app, get, post, login, send, repositories,
-    delivery: new DeliveryReportService(repositories, registry),
+    delivery: app.pullCoordinator,
     setClock: (value: number) => { clock = value; },
   };
 }
@@ -195,7 +194,8 @@ test('filters and masks message audit records, attempts, provider logs, and deli
   const submitted = await send();
   assert.equal(submitted.status, 200);
   const { requestId } = (await submitted.json()).data;
-  assert.equal((await delivery.pullFromProvider('mock')).upserted, 1);
+  await delivery.control('mock',{enabled:true});
+  assert.equal((await delivery.pull('mock')).upserted, 1);
   for (const query of [requestId, '8000', 'LOGIN_CODE']) {
     const list = await get(`/messages?limit=1&appId=demo-app&status=accepted&providerName=mock&query=${query}`, cookie);
     assert.equal(list.status, 200);

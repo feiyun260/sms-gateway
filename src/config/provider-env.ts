@@ -12,7 +12,7 @@ export function assertProviderEndpointSafety(env: AppEnv): void {
   const endpoints: ProviderEnvKey[] = [
     'ALIYUN_ENDPOINT', 'TENCENT_ENDPOINT', 'HUAWEI_ENDPOINT', 'HUAWEI_STATUS_CALLBACK',
     'YUNPIAN_ENDPOINT', 'CHUANGLAN_ENDPOINT', 'TWILIO_ENDPOINT', 'TWILIO_WEBHOOK_URL',
-    'AWS_SNS_ENDPOINT', 'VONAGE_ENDPOINT',
+    'AWS_SNS_ENDPOINT', 'VONAGE_ENDPOINT', 'IT1688_BASE_URL',
   ];
   for (const key of endpoints) {
     const value = env[key];
@@ -41,6 +41,7 @@ export function assertProviderEndpointSafety(env: AppEnv): void {
 
 export function assertRequiredProviderEnv(env: AppEnv): void {
   const requirements: Partial<Record<AppEnv['SMS_PROVIDER'], ProviderEnvKey[]>> = {
+    it1688: ['IT1688_USERNAME', 'IT1688_PASSWORD'],
     aliyun: ['ALIYUN_ACCESS_KEY_ID', 'ALIYUN_ACCESS_KEY_SECRET', 'ALIYUN_SIGN_NAME'],
     tencent: ['TENCENT_SECRET_ID', 'TENCENT_SECRET_KEY', 'TENCENT_SMS_SDK_APP_ID', 'TENCENT_REGION'],
     huawei: ['HUAWEI_APP_KEY', 'HUAWEI_APP_SECRET', 'HUAWEI_SENDER', 'HUAWEI_ENDPOINT'],

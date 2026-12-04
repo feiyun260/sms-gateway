@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { Hono } from 'hono';
 import type { Context } from 'hono';
@@ -9,6 +9,8 @@ import type { RequestContext } from '../middlewares/request-context.ts';
 import type { ProviderRegistry } from '../providers/registry.ts';
 import { requestStatuses } from '../repositories/types.ts';
 import type { GatewayRepositories, MessageRequest } from '../repositories/types.ts';
+import { canonicalJson } from '../utils/canonical-json.ts';
+import {pullControl,pullOptions,type DeliveryPullCoordinator} from '../services/delivery-pull-coordinator.ts';
 import { AdminSessionService } from '../services/admin-session-service.ts';
 import type { MessageService } from '../services/message-service.ts';
 import type { ProviderHealthGate } from '../services/provider-health-gate.ts';
@@ -26,6 +28,7 @@ interface AdminDependencies {
   messages: MessageService;
   health: ProviderHealthGate;
   clock: () => number;
+  pullCoordinator:DeliveryPullCoordinator;
 }
 
 type Session = NonNullable<ReturnType<AdminSessionService['parseCookie']>>;
@@ -185,7 +188,7 @@ function publicProviderBody(body: string, redact: RedactText) {
   return '[REDACTED]';
 }
 
-export function adminRoutes({ env, repositories, registry, messages, health, clock }: AdminDependencies) {
+export function adminRoutes({ env, repositories, registry, messages, health, clock, pullCoordinator }: AdminDependencies) {
   const routes = new Hono<AdminContext>();
   const sessions = new AdminSessionService(env, clock);
   const loginRate = new FixedWindowRateLimiter(env.IP_RATE_LIMIT_MAX, env.IP_RATE_LIMIT_WINDOW_MS, clock);
@@ -253,6 +256,19 @@ export function adminRoutes({ env, repositories, registry, messages, health, clo
   });
 
   routes.get('/auth/me', (context) => context.json({ ok: true, data: publicSession(context.get('adminSession')) }));
+
+  routes.get('/readiness', async context=>{
+    const [partners,templates,pullState]=await Promise.all([partnerRepository.listAll(),templateRepository.listAll(),pullCoordinator.snapshot()]);
+    const byKey=(a:string,b:string)=>a<b?-1:a>b?1:0;
+    const config={partners:partners.map(({id,createdAt,updatedAt,allowlistIps,...p})=>({...p,allowlistIps:[...allowlistIps].sort()})).sort((a,b)=>byKey(a.appId,b.appId)),
+      templates:templates.map(({id,createdAt,updatedAt,...t})=>t).sort((a,b)=>byKey(a.templateCode,b.templateCode))};
+    return context.json({ok:true,data:{partnerCount:partners.length,templateCount:templates.length,configSha256:createHash('sha256').update(canonicalJson(config)).digest('hex'),providers:registry.list(),circuitBreakers:health.snapshot(),pullState}});
+  });
+  routes.post('/providers/:name/pull-control',async context=>context.json({ok:true,data:await pullCoordinator.control(identifierSchema.parse(context.req.param('name')),pullControl.parse(await readJson(context)))}));
+  routes.post('/providers/:name/pull-reports',async context=>{
+    const {limit}=pullOptions.parse(await readJson(context));
+    return context.json({ok:true,data:await pullCoordinator.pull(identifierSchema.parse(context.req.param('name')),limit)});
+  });
 
   routes.get('/overview', async (context) => {
     const rangeHours = hoursSchema.parse(context.req.query('hours'));

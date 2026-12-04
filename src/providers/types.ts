@@ -41,6 +41,17 @@ export interface ProviderWebhookInput {
   rawBody: string;
 }
 
+export interface ProviderDeliveryReportItem {
+  providerRequestId: string | null;
+  phoneRaw: string | null;
+  deliveryStatus: 'delivered' | 'failed' | 'pending' | null;
+  receiveTime: Date | null;
+  smsCount: number;
+  diffStatus: string[];
+  rawSummary: Record<string, unknown>;
+  parseStatus: 'parsed' | 'missing_id' | 'invalid_format';
+}
+
 export interface SmsProvider {
   readonly name: ProviderName;
   readonly displayName: string;
@@ -51,5 +62,6 @@ export interface SmsProvider {
   };
   submit(input: ProviderSubmitInput): Promise<ProviderSubmitResult>;
   parseDeliveryWebhook?(input: ProviderWebhookInput): Promise<ProviderDeliveryReport[]>;
+  pullRawDeliveryReports?(input?: { limit?: number }): Promise<ProviderDeliveryReportItem[]>;
   pullDeliveryReports?(input?: { limit?: number }): Promise<ProviderDeliveryReport[]>;
 }

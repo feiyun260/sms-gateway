@@ -54,7 +54,7 @@ export const messageRequests = pgTable('message_requests', {
   templateCode: text('template_code').notNull().references(() => templates.templateCode, { onDelete: 'restrict' }),
   mobile: text().notNull(),
   mobileMasked: text('mobile_masked').notNull(),
-  varsJson: jsonb('vars_json').$type<Record<string, string>>().notNull(),
+  varsJson: jsonb('vars_json').$type<Record<string, string | number | boolean>>().notNull(),
   renderedContent: text('rendered_content'),
   status: text({ enum: requestStatuses }).notNull(),
   providerName: text('provider_name'),
@@ -118,6 +118,18 @@ export const requestNonces = pgTable('request_nonces', {
   unique('request_nonces_app_id_nonce_key').on(table.appId, table.nonce),
   index('request_nonces_expired_at_idx').on(table.expiredAt),
 ]);
+
+export const providerPullState = pgTable('provider_pull_state', {
+  providerName:text('provider_name').primaryKey(), enabled:integer().notNull(), minIntervalMs:integer('min_interval_ms').notNull(),
+  lastPulledAt:timestamp('last_pulled_at',{withTimezone:true}), updatedAt:timestamp('updated_at',{withTimezone:true}).notNull(),
+});
+export const deliveryReportInbox = pgTable('delivery_report_inbox', {
+  id:integer().primaryKey().generatedAlwaysAsIdentity(), batchId:text('batch_id').notNull(), seqNo:integer('seq_no').notNull(),
+  providerName:text('provider_name').notNull(), providerRequestId:text('provider_request_id'), phoneMasked:text('phone_masked').notNull(),
+  phoneNormalized:text('phone_normalized'), deliveryStatus:text('delivery_status'), receiveTime:timestamp('receive_time',{withTimezone:true}),
+  smsCount:integer('sms_count').notNull(), matchStatus:text('match_status').notNull(), matchedRequestId:text('matched_request_id'),
+  rawSummary:jsonb('raw_summary').notNull(), receivedAt:timestamp('received_at',{withTimezone:true}).notNull(),
+}, t=>[unique().on(t.batchId,t.seqNo), index('inbox_match_status_idx').on(t.matchStatus,t.id)]);
 
 export const deliveryReports = pgTable('delivery_reports', {
   id: integer().primaryKey().generatedAlwaysAsIdentity(),

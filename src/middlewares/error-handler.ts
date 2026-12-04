@@ -18,9 +18,14 @@ export function errorHandler(logger: Logger): ErrorHandler<RequestContext> {
     if (retryAfterSeconds !== undefined) {
       context.header('Retry-After', String(retryAfterSeconds));
     }
+    const route = context.get('messageRoute');
+    if (route) logger('info', 'protocol_usage', { appId: context.get('appId') ?? null, route, protocol: context.get('protocol') ?? 'unauthenticated_error', outcome: 'fail' });
+    const compat = context.get('compatibility');
+    const aliases: Record<string,string> = { TIMESTAMP_OUT_OF_WINDOW: 'TIMESTAMP_EXPIRED', INVALID_TEMPLATE_VARIABLES: 'TEMPLATE_VARS_INVALID', UNAUTHORIZED: 'SIGNATURE_INVALID' };
     return context.json({
       ok: false,
-      code,
+      ...(compat && {success:false}),
+      code: (compat && aliases[code]) || code,
       message: error instanceof AppError && statusCode >= 500 && !appError.failureClass
         ? 'An internal error occurred' : message,
       requestId,
@@ -28,6 +33,6 @@ export function errorHandler(logger: Logger): ErrorHandler<RequestContext> {
       action,
       retryAfterSeconds,
       data,
-    }, statusCode as ContentfulStatusCode);
+    }, compat && code === 'TIMESTAMP_OUT_OF_WINDOW' ? 400 : statusCode as ContentfulStatusCode);
   };
 }

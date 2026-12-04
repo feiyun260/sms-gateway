@@ -54,7 +54,7 @@ export const messageRequests = sqliteTable('message_requests', {
   templateCode: text('template_code').notNull().references(() => templates.templateCode, { onDelete: 'restrict' }),
   mobile: text().notNull(),
   mobileMasked: text('mobile_masked').notNull(),
-  varsJson: text('vars_json', { mode: 'json' }).$type<Record<string, string>>().notNull(),
+  varsJson: text('vars_json', { mode: 'json' }).$type<Record<string, string | number | boolean>>().notNull(),
   renderedContent: text('rendered_content'),
   status: text({ enum: requestStatuses }).notNull(),
   providerName: text('provider_name'),
@@ -118,6 +118,18 @@ export const requestNonces = sqliteTable('request_nonces', {
   uniqueIndex('request_nonces_app_id_nonce_key').on(table.appId, table.nonce),
   index('request_nonces_expired_at_idx').on(table.expiredAt),
 ]);
+
+export const providerPullState = sqliteTable('provider_pull_state', {
+  providerName:text('provider_name').primaryKey(), enabled:integer().notNull(), minIntervalMs:integer('min_interval_ms').notNull(),
+  lastPulledAt:integer('last_pulled_at',{mode:'timestamp_ms'}), updatedAt:integer('updated_at',{mode:'timestamp_ms'}).notNull(),
+});
+export const deliveryReportInbox = sqliteTable('delivery_report_inbox', {
+  id:integer().primaryKey({autoIncrement:true}), batchId:text('batch_id').notNull(), seqNo:integer('seq_no').notNull(),
+  providerName:text('provider_name').notNull(), providerRequestId:text('provider_request_id'), phoneMasked:text('phone_masked').notNull(),
+  phoneNormalized:text('phone_normalized'), deliveryStatus:text('delivery_status'), receiveTime:integer('receive_time',{mode:'timestamp_ms'}),
+  smsCount:integer('sms_count').notNull(), matchStatus:text('match_status').notNull(), matchedRequestId:text('matched_request_id'),
+  rawSummary:text('raw_summary',{mode:'json'}).notNull(), receivedAt:integer('received_at',{mode:'timestamp_ms'}).notNull(),
+}, t=>[uniqueIndex('inbox_batch_seq_key').on(t.batchId,t.seqNo), index('inbox_match_status_idx').on(t.matchStatus,t.id)]);
 
 export const deliveryReports = sqliteTable('delivery_reports', {
   id: integer().primaryKey({ autoIncrement: true }),
