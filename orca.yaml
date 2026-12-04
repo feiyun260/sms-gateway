@@ -1,0 +1,57 @@
+# Orca 共享设置脚本：新建工作树时自动运行（Orca 原生读取仓库根 orca.yaml）
+# 幂等可重跑；不自动复制 .env，保持本地环境与密钥隔离。
+scripts:
+  setup: |
+    #!/bin/sh
+    # 短信网关：Orca 新建工作树本地环境初始化（幂等、兼容 pnpm / npm）
+    set -eu
+
+    ROOT="${ORCA_ROOT_PATH:?缺少 ORCA_ROOT_PATH}"
+    WT="${ORCA_WORKTREE_PATH:?缺少 ORCA_WORKTREE_PATH}"
+
+    # 归一为物理绝对路径，兼容软链与 /var、/private/var 别名
+    ROOT="$(cd -- "$ROOT" && pwd -P)"
+    WT="$(cd -- "$WT" && pwd -P)"
+
+    # 主工作树无需重复初始化
+    if [ "$ROOT" = "$WT" ] || [ "$ROOT" -ef "$WT" ]; then
+      printf '%s\n' "这是主工作树，无需初始化"
+      exit 0
+    fi
+
+    [ -e "$WT/.git" ] || { printf '错误："%s" 不是 git 工作树（缺少 .git）\n' "$WT" >&2; exit 1; }
+    [ -f "$WT/package.json" ] || { printf '错误："%s" 缺少 package.json\n' "$WT" >&2; exit 1; }
+
+    # 兼容 Orca 非登录子 shell 缺少 Homebrew / Volta / fnm PATH 的情况
+    for bin_dir in /opt/homebrew/bin /usr/local/bin "$HOME/.local/share/pnpm" "$HOME/.volta/bin"; do
+      case ":${PATH:-}:" in
+        *":${bin_dir}:"*) ;;
+        *) [ -d "$bin_dir" ] && PATH="${PATH:+${PATH}:}${bin_dir}" ;;
+      esac
+    done
+    export PATH
+
+    if ! command -v node >/dev/null 2>&1; then
+      printf '%s\n' "错误：未找到 node，请先安装 Node.js >= 20" >&2
+      exit 1
+    fi
+
+    cd -- "$WT"
+    printf 'Node 工具链就绪：%s\n' "$(node -v)"
+
+    # 按锁文件或依赖自动安装；当前无外部依赖时快速跳过
+    if [ -f pnpm-lock.yaml ] && command -v pnpm >/dev/null 2>&1; then
+      pnpm install --frozen-lockfile
+    elif [ -f package-lock.json ] && command -v npm >/dev/null 2>&1; then
+      npm ci
+    elif node -e 'const p=require("./package.json"); process.exit((Object.keys(p.dependencies||{}).length + Object.keys(p.devDependencies||{}).length) > 0 ? 0 : 1)'; then
+      if command -v pnpm >/dev/null 2>&1; then
+        pnpm install
+      else
+        npm install
+      fi
+    else
+      printf '%s\n' "当前 package.json 暂无第三方依赖，跳过安装"
+    fi
+
+    printf '工作树就绪："%s"\n' "$WT"
