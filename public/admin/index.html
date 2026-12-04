@@ -1,0 +1,845 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SMS Gateway · 管理控制台</title>
+  <style nonce="__ADMIN_CSP_NONCE__">
+    :root {
+      color-scheme: light;
+      --canvas: #F5F6F8;
+      --surface: #FFFFFF;
+      --line: #E5E7EB;
+      --ink: #18181B;
+      --muted: #52525B;
+      --quiet: #71717A;
+      --accent: #0F766E;
+      --accent-hover: #115E59;
+      --accent-bg: #EDF7F5;
+      --good: #15803D;
+      --good-bg: #EFF7F0;
+      --warn: #B45309;
+      --warn-bg: #FFF6E8;
+      --bad: #B91C1C;
+      --bad-bg: #FFF1F1;
+      --gutter: clamp(16px, 2.5vw, 32px);
+      --mono: ui-monospace, SFMono-Regular, Consolas, monospace;
+      font: 14px/1.5 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    body { margin: 0; min-height: 100dvh; color: var(--ink); background: var(--canvas); }
+    h1, h2, h3, p, dl, dd, pre { margin: 0; }
+    h1 { font-size: 1.65rem; line-height: 1.25; }
+    h2 { font-size: 1.13rem; }
+    h3 { font-size: 1rem; }
+    small, .quiet { color: var(--quiet); }
+    .subtle { color: var(--muted); }
+    .mono, time, pre { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+    .icon { width: 16px; height: 16px; flex: 0 0 16px; }
+    .row { display: flex; align-items: center; gap: 10px; }
+    .wrap { flex-wrap: wrap; }
+    .between { justify-content: space-between; }
+    .stack { display: grid; gap: 16px; }
+    .stack > *, .grid > * { min-width: 0; }
+    .grid { display: grid; gap: 16px; }
+    button, input, select, textarea { font: inherit; color: inherit; }
+    button, input, select, textarea, .action-link { min-height: 44px; }
+    button, .action-link {
+      display: inline-flex;
+      justify-content: center;
+      align-items: center;
+      gap: 7px;
+      padding: 0 13px;
+      border: 1px solid var(--line);
+      border-radius: 7px;
+      background: var(--surface);
+      cursor: pointer;
+      text-decoration: none;
+      color: inherit;
+    }
+    button:hover, .action-link:hover { border-color: #A1A1AA; background: #FAFAFB; }
+    button:disabled { cursor: wait; opacity: .65; }
+    :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    .primary { background: var(--accent); border-color: var(--accent); color: var(--surface); font-weight: 650; }
+    .primary:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
+    .danger { color: var(--bad); }
+    input, select, textarea {
+      width: 100%; min-width: 0; padding: 8px 11px;
+      border: 1px solid #A1A1AA; border-radius: 7px; background: var(--surface);
+    }
+    textarea { resize: vertical; min-height: 116px; }
+    label { display: grid; gap: 6px; font-weight: 600; min-width: 0; }
+    .brand { font-weight: 730; white-space: nowrap; }
+    .brand-mark {
+      display: grid; place-items: center; width: 32px; height: 32px;
+      border-radius: 7px; background: var(--accent-bg); color: var(--accent);
+    }
+    .login-shell { min-height: 100dvh; display: grid; place-items: center; padding: var(--gutter); }
+    .login-card { width: min(100%, 420px); padding: clamp(22px, 5vw, 32px); }
+    .login-title { display: grid; gap: 5px; }
+    .login-note { padding-top: 16px; border-top: 1px solid var(--line); }
+    .panel {
+      background: var(--surface); border: 1px solid var(--line);
+      border-radius: 10px; min-width: 0; overflow-wrap: anywhere;
+    }
+    .pad { padding: 16px; }
+    .topbar {
+      display: flex; flex-wrap: wrap; align-items: center; gap: 8px 24px;
+      padding: 8px var(--gutter); background: var(--surface); border-bottom: 1px solid var(--line);
+    }
+    .topbar nav { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; gap: 2px; }
+    .topbar nav button { border-color: transparent; color: var(--muted); }
+    .topbar nav button[aria-current="page"] { color: var(--accent); background: var(--accent-bg); font-weight: 700; }
+    .top-actions { margin-left: auto; min-width: 0; }
+    .segments { display: flex; width: fit-content; max-width: 100%; gap: 2px; padding: 2px; border: 1px solid var(--line); border-radius: 8px; background: var(--canvas); }
+    .segments button { border-color: transparent; background: transparent; min-width: 0; white-space: nowrap; }
+    .segments button:hover { background: var(--surface); }
+    .segments button[aria-pressed="true"] { color: var(--accent); font-weight: 700; background: var(--surface); border-color: var(--line); }
+    main { padding: 22px var(--gutter) 36px; }
+    .page-head { min-height: 52px; gap: 5px 16px; }
+    .page-head p { margin-top: 4px; }
+    .kpis { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    .kpi { display: grid; gap: 2px; padding: 15px 17px; }
+    .kpi-value { font-size: clamp(1.375rem, 1.1rem + 1vw, 1.75rem); font-weight: 700; font-variant-numeric: tabular-nums; }
+    .channel-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 245px), 1fr)); }
+    .channel { display: grid; gap: 12px; padding: 14px 15px; align-content: start; }
+    .channel-foot { border-top: 1px solid var(--line); padding-top: 10px; }
+    .status, .tag {
+      display: inline-flex; align-items: center; gap: 6px; max-width: 100%;
+      padding: 2px 8px; border-radius: 5px; background: var(--canvas); color: var(--muted); font-size: .86rem;
+    }
+    .dot::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; flex: 0 0 6px; }
+    .good { color: var(--good); background: var(--good-bg); }
+    .warn { color: var(--warn); background: var(--warn-bg); }
+    .bad { color: var(--bad); background: var(--bad-bg); }
+    .split { grid-template-columns: minmax(0, 5fr) minmax(0, 3fr); align-items: start; }
+    .section-head { padding: 13px 16px; border-bottom: 1px solid var(--line); }
+    .table-wrapper { overflow-x: auto; max-height: 64dvh; container-type: inline-size; }
+    table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: .93rem; text-align: left; }
+    th, td { padding: 10px 16px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+    thead th { position: sticky; top: 0; z-index: 1; color: var(--muted); background: #FAFAFB; white-space: nowrap; }
+    tbody tr:last-child td { border-bottom: 0; }
+    .audit-table:not(:has(.empty)) tr:hover td { background: #FAFAFB; cursor: pointer; }
+    .num { text-align: right; font-variant-numeric: tabular-nums; }
+    .wide-cell { min-width: 10rem; }
+    .audit-link { justify-content: flex-start; padding-inline: 5px; border-color: transparent; color: var(--accent); text-align: left; overflow-wrap: anywhere; }
+    .empty { padding: 20px 16px; color: var(--quiet); }
+    .filters { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; padding: 13px 16px; border-bottom: 1px solid var(--line); }
+    .filters input { flex: 1 1 14rem; }
+    .filters select { flex: 0 1 12rem; width: auto; max-width: 100%; }
+    .filters .segments button { padding-inline: 9px; }
+    .form-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .form-actions { border-top: 1px solid var(--line); padding-top: 13px; }
+    .feedback { padding: 10px 12px; border-radius: 7px; overflow-wrap: anywhere; }
+    pre { white-space: pre-wrap; word-break: break-word; padding: 11px; border-radius: 7px; background: var(--canvas); color: var(--muted); font-size: .92rem; }
+    dialog {
+      color: var(--ink); width: min(620px, calc(100% - 32px)); max-height: calc(100dvh - 32px);
+      padding: 0; border: 1px solid var(--line); border-radius: 12px; overflow: auto;
+      box-shadow: 0 16px 48px #18181B24;
+    }
+    dialog[open] { display: block; }
+    dialog:modal { overscroll-behavior: contain; }
+    dialog::backdrop { background: #18181B60; overflow: hidden; overscroll-behavior: contain; }
+    .confirm-dialog { max-width: 440px; }
+    .dialog-head { position: sticky; top: 0; z-index: 2; background: var(--surface); }
+    .dialog-actions { justify-content: flex-end; padding-top: 4px; }
+    .detail-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 16px; }
+    .detail-fields dt { color: var(--quiet); }
+    .detail-fields dd { overflow-wrap: anywhere; }
+    .detail-section { display: grid; gap: 6px; }
+    @container (width < 640px) {
+      th, td { padding-inline: 10px; }
+      .wide-cell { min-width: 8.5rem; }
+      .audit-table { min-width: 620px; }
+    }
+    @media (max-width: 900px) {
+      .split { grid-template-columns: minmax(0, 1fr); }
+      .topbar nav { order: 3; flex-basis: 100%; }
+    }
+    @media (max-width: 600px) {
+      .topbar { gap: 4px; }
+      .topbar nav { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .topbar nav > * { min-width: 0; }
+      .top-actions { gap: 4px; }
+      .top-actions button { padding-inline: 7px; }
+      .top-actions .user { display: none; }
+      .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+      .kpi { padding: 11px; }
+      .grid, .stack { gap: 12px; }
+      main { padding-top: 16px; }
+      .filters .segments { width: 100%; }
+      .filters .segments button { flex: 1; padding-inline: 4px; }
+      .filters select { flex: 1 1 8rem; }
+      .form-grid { grid-template-columns: minmax(0, 1fr); }
+      .detail-fields { grid-template-columns: minmax(0, 1fr); }
+    }
+  </style>
+</head>
+<body>
+  <svg hidden xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="i-brand" viewBox="0 0 24 24"><path d="M5 5h14v11H9l-4 3V5Z M8 9h8 M8 12h5" stroke-linejoin="round" stroke-linecap="round"/></symbol>
+    <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 7v5h-5 M4 17v-5h5 M5.7 8a7 7 0 0 1 11.6-2L20 9 M4 15l2.7 3A7 7 0 0 0 18.3 16" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-exit" viewBox="0 0 24 24"><path d="M10 4H5v16h5 M9 12h12 M17 8l4 4-4 4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14 M13 6l6 6-6 6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  </svg>
+  <section id="login-view" class="login-shell" aria-labelledby="login-title">
+    <form id="login" class="panel login-card stack" method="post">
+      <div class="brand row">
+        <span class="brand-mark"><svg class="icon" stroke-width="1.75" stroke="currentColor" fill="none" aria-hidden="true"><use href="#i-brand"/></svg></span>
+        SMS Gateway
+      </div>
+      <div class="login-title">
+        <h1 id="login-title">管理员登录</h1>
+        <p class="subtle">使用网关配置的管理员凭据登录。</p>
+      </div>
+      <label>用户名<input name="username" autocomplete="username" maxlength="512" required></label>
+      <label>密码<input name="password" type="password" autocomplete="current-password" maxlength="4096" required></label>
+      <button class="primary" type="submit" disabled>登录控制台 <svg class="icon" stroke-width="1.75" stroke="currentColor" fill="none" aria-hidden="true"><use href="#i-arrow"/></svg></button>
+      <p id="login-notice" class="quiet login-note" role="status">正在检查会话…</p>
+    </form>
+  </section>
+  <div id="console" hidden>
+    <header class="topbar">
+      <div class="brand row">
+        <span class="brand-mark"><svg class="icon" stroke-width="1.75" stroke="currentColor" fill="none" aria-hidden="true"><use href="#i-brand"/></svg></span>
+        SMS Gateway
+      </div>
+      <nav id="nav" aria-label="管理视图">
+        <button data-view="overview" aria-current="page">总览与通道</button>
+        <button data-view="audit">发送审计</button>
+        <button data-view="send">在线联调</button>
+        <button data-view="config">应用与模板</button>
+      </nav>
+      <div class="top-actions row">
+        <span id="user" class="user quiet"></span>
+        <div class="segments" id="ranges" role="group" aria-label="总览时间范围">
+          <button data-hours="24" aria-pressed="true">24h</button>
+          <button data-hours="168" aria-pressed="false">7d</button>
+          <button data-hours="720" aria-pressed="false">30d</button>
+        </div>
+        <button id="logout"><svg class="icon" stroke-width="1.75" stroke="currentColor" fill="none" aria-hidden="true"><use href="#i-exit"/></svg>登出</button>
+      </div>
+    </header>
+    <main class="stack">
+      <p id="notice" class="feedback" role="status" hidden></p>
+      <section id="overview" class="stack" aria-labelledby="overview-title">
+        <div class="page-head row wrap between">
+          <div><h1 id="overview-title">总览与通道</h1><p id="overview-meta" class="quiet">正在读取运行数据…</p></div>
+          <button id="refresh"><svg class="icon" stroke-width="1.75" stroke="currentColor" fill="none" aria-hidden="true"><use href="#i-refresh"/></svg>刷新</button>
+        </div>
+        <div class="grid kpis" aria-label="请求统计">
+          <div class="panel kpi"><span class="subtle">总请求</span><strong id="total" class="kpi-value">—</strong><small id="received">含待处理请求</small></div>
+          <div class="panel kpi"><span class="subtle">已受理</span><strong id="accepted" class="kpi-value">—</strong><small>通道已接收，不代表送达</small></div>
+          <div class="panel kpi"><span class="subtle">失败 / 拒绝</span><strong id="failed" class="kpi-value">—</strong><small id="failed-breakdown">提交失败与网关拒绝</small></div>
+          <div class="panel kpi"><span class="subtle">受理成功率</span><strong id="success-rate" class="kpi-value">—</strong><small>已受理 / 总请求</small></div>
+        </div>
+        <section class="panel" aria-labelledby="channels-title">
+          <div class="section-head row between"><h2 id="channels-title">通道运行健康</h2><small id="channel-count"></small></div>
+          <div id="channels" class="grid channel-grid pad"></div>
+        </section>
+        <div class="grid split">
+          <section class="panel">
+            <div class="section-head"><h2 id="by-app-title">应用维度统计</h2></div>
+            <div class="table-wrapper" tabindex="0" role="region" aria-labelledby="by-app-title">
+              <table><thead><tr><th scope="col">应用</th><th scope="col" class="num">总请求</th><th scope="col" class="num">已受理</th><th scope="col" class="num">失败 / 拒绝</th><th scope="col" class="num">待处理</th></tr></thead><tbody id="by-app"></tbody></table>
+            </div>
+          </section>
+          <div class="stack">
+            <section class="panel">
+              <div class="section-head"><h2 id="errors-title">高频错误</h2></div>
+              <div class="table-wrapper" tabindex="0" role="region" aria-labelledby="errors-title">
+                <table><thead><tr><th scope="col">错误码</th><th scope="col" class="num">次数</th></tr></thead><tbody id="errors"></tbody></table>
+              </div>
+            </section>
+            <section class="panel">
+              <div class="section-head"><h2 id="failed-title">失败模板</h2></div>
+              <div class="table-wrapper" tabindex="0" role="region" aria-labelledby="failed-title">
+                <table><thead><tr><th scope="col">模板</th><th scope="col">应用</th><th scope="col" class="num">次数</th></tr></thead><tbody id="failed-templates"></tbody></table>
+              </div>
+            </section>
+          </div>
+        </div>
+      </section>
+      <section id="audit" class="stack" aria-labelledby="audit-title" hidden>
+        <div class="page-head"><h1 id="audit-title">发送审计</h1><p class="quiet">查询最近 50 条匹配记录。手机号已脱敏。</p></div>
+        <div class="panel">
+          <form id="filters" class="filters">
+            <div id="statuses" class="segments" role="group" aria-label="发送状态">
+              <button type="button" data-status="" aria-pressed="true">全部</button>
+              <button type="button" data-status="accepted" aria-pressed="false">已受理</button>
+              <button type="button" data-status="submit_failed" aria-pressed="false">提交失败</button>
+              <button type="button" data-status="rejected" aria-pressed="false">已拒绝</button>
+            </div>
+            <select id="app-filter" aria-label="筛选应用"><option value="">所有应用</option></select>
+            <input id="search" type="search" maxlength="128" placeholder="请求 ID / 手机号尾号 / 模板码" aria-label="搜索请求 ID、手机号尾号或模板码">
+            <button type="submit">查询</button>
+          </form>
+          <div class="section-head row between"><h2 id="records-title">发送记录</h2><small id="record-count" role="status"></small></div>
+          <div class="table-wrapper" tabindex="0" role="region" aria-labelledby="records-title">
+            <table class="audit-table">
+              <thead><tr><th scope="col" class="wide-cell">请求 ID</th><th scope="col">应用 / 模板</th><th scope="col">手机号</th><th scope="col">通道</th><th scope="col">状态</th><th scope="col">错误码</th><th scope="col" class="wide-cell">创建时间</th></tr></thead>
+              <tbody id="records"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+      <section id="send" class="stack" aria-labelledby="send-title" hidden>
+        <div class="page-head"><h1 id="send-title">在线联调</h1><p class="quiet">非生产环境可用。真实通道可能产生费用，请确认号码和模板。</p></div>
+        <div class="grid split">
+          <form id="send-form" class="panel" method="post">
+            <div class="section-head"><h2>发起测试请求</h2></div>
+            <div class="pad stack">
+              <div class="grid form-grid">
+                <label>接入应用<select id="send-app" name="appId" required></select></label>
+                <label>模板<select id="send-template" name="templateCode" required></select></label>
+                <label>测试手机号<input name="mobile" type="tel" placeholder="13800138000" maxlength="16" required></label>
+                <label>通道<select id="send-provider" name="provider"><option value="">按网关配置自动选择</option></select></label>
+              </div>
+              <label>模板变量（JSON）<textarea class="mono" name="vars" spellcheck="false" required>{}</textarea></label>
+              <p id="template-hint" class="quiet"></p>
+              <div class="form-actions row wrap between"><small>联调请求和普通发送一样写入审计。</small><button type="submit" class="primary">发送测试短信</button></div>
+            </div>
+          </form>
+          <section class="panel" aria-labelledby="result-title">
+            <div class="section-head"><h2 id="result-title">联调结果</h2></div>
+            <div id="send-result" class="pad stack" aria-live="polite"><p class="quiet">提交后在这里查看结果与审计记录。</p></div>
+          </section>
+        </div>
+      </section>
+      <section id="config" class="stack" aria-labelledby="config-title" hidden>
+        <div class="page-head"><h1 id="config-title">应用与模板</h1><p class="quiet">只读配置 · 不显示应用密钥。</p></div>
+        <section class="panel">
+          <div class="section-head row between"><h2 id="apps-title">接入应用</h2><small id="app-count"></small></div>
+          <div class="table-wrapper" tabindex="0" role="region" aria-labelledby="apps-title">
+            <table><thead><tr><th scope="col">应用</th><th scope="col">默认通道</th><th scope="col">状态</th><th scope="col">IP 白名单</th><th scope="col">备注</th></tr></thead><tbody id="apps"></tbody></table>
+          </div>
+        </section>
+        <section class="panel">
+          <div class="section-head row between"><h2 id="templates-title">短信模板</h2><small id="template-count"></small></div>
+          <div class="table-wrapper" tabindex="0" role="region" aria-labelledby="templates-title">
+            <table><thead><tr><th scope="col">模板</th><th scope="col" class="wide-cell">内容</th><th scope="col">签名 / 模式</th><th scope="col">通道</th><th scope="col" class="wide-cell">变量结构</th><th scope="col">状态</th></tr></thead><tbody id="templates"></tbody></table>
+          </div>
+        </section>
+      </section>
+    </main>
+  </div>
+  <dialog id="pause-dialog" class="confirm-dialog" aria-labelledby="pause-title">
+    <div class="section-head"><h2 id="pause-title"></h2></div>
+    <form method="dialog" class="pad stack">
+      <p id="pause-copy" class="subtle"></p>
+      <div class="dialog-actions row wrap">
+        <button value="cancel" autofocus>取消</button>
+        <button id="pause-apply" value="apply" class="primary"></button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="detail-dialog" aria-labelledby="detail-title" closedby="any">
+    <div class="section-head dialog-head row between">
+      <h2 id="detail-title">发送详情</h2>
+      <form method="dialog"><button value="dismiss" autofocus>关闭详情</button></form>
+    </div>
+    <div id="detail-body" class="pad stack" aria-live="polite"></div>
+  </dialog>
+  <script type="module" nonce="__ADMIN_CSP_NONCE__">
+    const $ = (id) => document.getElementById(id);
+    const number = new Intl.NumberFormat('zh-CN');
+    const percent = new Intl.NumberFormat('zh-CN', { style: 'percent', maximumFractionDigits: 1 });
+    const date = new Intl.DateTimeFormat('zh-CN', { dateStyle: 'short', timeStyle: 'medium', hourCycle: 'h23' });
+    const views = ['overview', 'audit', 'send', 'config'];
+    const statuses = {
+      accepted: ['已受理', 'good'],
+      received: ['待处理', 'warn'],
+      submit_failed: ['提交失败', 'bad'],
+      rejected: ['已拒绝', 'bad'],
+    };
+    const circuits = { closed: '闭合', open: '已熔断', half_open: '半开探测' };
+    let selectedView = 'overview';
+    let hours = 24;
+    let status = '';
+    let authenticated = false;
+    let generation = 0;
+    let listSequence = 0;
+    let overviewSequence = 0;
+    let detailSequence = 0;
+    let pendingPause;
+    let config;
+
+    function node(tag, value, className) {
+      const element = document.createElement(tag);
+      if (value !== undefined) element.textContent = value === null || value === '' ? '—' : String(value);
+      if (className) element.className = className;
+      return element;
+    }
+
+    function setText(id, value) {
+      $(id).textContent = String(value);
+    }
+
+    function time(value) {
+      return value == null ? '—' : date.format(new Date(value));
+    }
+
+    function chip(value, tone = '') {
+      return node('span', value, `status dot ${tone}`);
+    }
+
+    function messageStatus(value) {
+      const entry = Object.hasOwn(statuses, value) ? statuses[value] : [value, ''];
+      return chip(...entry);
+    }
+
+    function activity(value) {
+      return value === 1 ? chip('启用', 'good') : chip('停用');
+    }
+
+    function showNotice(message = '', tone = 'bad') {
+      $('notice').hidden = !message;
+      $('notice').className = `feedback ${tone}`;
+      setText('notice', message);
+    }
+
+    async function api(path, body) {
+      const sessionGeneration = generation;
+      const response = await fetch(`/api/admin${path}`, {
+        credentials: 'same-origin',
+        ...(body === undefined ? {} : {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body),
+        }),
+      });
+      const envelope = await response.json();
+      if (!response.ok || !envelope.ok) {
+        if (response.status === 401 && envelope.code === 'ADMIN_UNAUTHORIZED'
+          && path !== '/auth/login' && authenticated && sessionGeneration === generation) {
+          showLogin('会话已失效，请重新登录。');
+        }
+        throw Object.assign(new Error(envelope.message || '请求未完成'), { code: envelope.code, data: envelope.data });
+      }
+      return envelope.data;
+    }
+
+    function showLogin(message) {
+      ++generation;
+      authenticated = false;
+      config = undefined;
+      if ($('pause-dialog').open) $('pause-dialog').close();
+      if ($('detail-dialog').open) $('detail-dialog').close();
+      $('console').hidden = true;
+      $('login-view').hidden = false;
+      $('login').reset();
+      $('login').querySelector('button').disabled = false;
+      setText('login-notice', message);
+      location.hash = '';
+    }
+
+    async function showConsole(session) {
+      ++generation;
+      authenticated = true;
+      $('login').reset();
+      $('login-view').hidden = true;
+      $('console').hidden = false;
+      $('filters').reset();
+      $('send-form').reset();
+      $('send-result').replaceChildren(node('p', '提交后在这里查看结果与审计记录。', 'quiet'));
+      for (const id of ['channels', 'by-app', 'errors', 'failed-templates', 'records', 'apps', 'templates', 'detail-body']) {
+        $(id).replaceChildren();
+      }
+      for (const id of ['total', 'accepted', 'failed', 'success-rate']) setText(id, '—');
+      status = '';
+      pressGroup($('statuses'), 'status', status);
+      setText('user', session.username);
+      $('user').title = `会话到期：${time(session.expiresAt)}`;
+      await switchView(views.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'overview');
+    }
+
+    function pressGroup(group, key, selected) {
+      for (const button of group.querySelectorAll('button')) {
+        button.setAttribute('aria-pressed', String(button.dataset[key] === String(selected)));
+      }
+    }
+
+    function tableRows(id, rows, columns, empty) {
+      const body = $(id);
+      if (!rows.length) {
+        const row = node('tr');
+        const cell = node('td', empty, 'empty');
+        cell.colSpan = columns;
+        row.append(cell);
+        body.replaceChildren(row);
+      } else {
+        body.replaceChildren(...rows);
+      }
+    }
+
+    function row(...cells) {
+      const tr = node('tr');
+      for (const value of cells) {
+        const td = node('td');
+        if (value instanceof Node) {
+          if (value.classList.contains('num')) td.classList.add('num');
+          td.append(value);
+        } else {
+          td.append(node('span', value));
+        }
+        tr.append(td);
+      }
+      return tr;
+    }
+
+    const count = (value) => node('span', number.format(value), 'num');
+    const mono = (value) => node('span', value, 'mono');
+
+    function renderChannels(providers) {
+      setText('channel-count', `${providers.length} 个已注册通道`);
+      $('channels').replaceChildren(...providers.map(({ name, displayName, capabilities, health }) => {
+        const card = node('article', undefined, 'panel channel');
+        const title = node('div', undefined, 'row wrap between');
+        const state = health.global.state;
+        const availability = health.paused ? chip('人工暂停', 'warn')
+          : state === 'open' ? chip('暂不可用', 'bad')
+            : state === 'half_open' ? chip('探测中', 'warn') : chip('可发送', 'good');
+        title.append(node('h3', displayName), availability);
+        const activeCircuits = Object.entries(health.templates).filter(([, circuit]) => circuit.state !== 'closed');
+        const badges = node('div', undefined, 'row wrap');
+        for (const [key, label] of [
+          ['supportsInternational', '国际号码'], ['supportsDeliveryWebhook', '回执推送'], ['supportsDeliveryPull', '回执拉取'],
+        ]) {
+          if (capabilities[key]) badges.append(node('span', label, 'tag'));
+        }
+        if (!badges.childNodes.length) badges.append(node('span', '仅发送', 'tag'));
+        const report = node('div', undefined, 'stack');
+        report.append(node('p', `熔断：${circuits[state] ?? state}${state === 'open' ? ` · 至 ${time(health.global.openUntil)}` : ''}`, 'subtle'));
+        if (activeCircuits.length) {
+          report.append(node('small', `模板熔断：${activeCircuits.map(([code, circuit]) => `${code}（${circuits[circuit.state]}）`).join('、')}`));
+        }
+        const footer = node('div', undefined, 'channel-foot row wrap between');
+        const action = node('button', health.paused ? '恢复发送' : '暂停发送');
+        action.setAttribute('aria-label', `${action.textContent}：${displayName}`);
+        action.addEventListener('click', () => openPause({ name, displayName, paused: !health.paused }));
+        footer.append(mono(name), action);
+        card.append(title, badges, report, footer);
+        return card;
+      }));
+      if (!providers.length) $('channels').append(node('p', '没有已注册的通道。', 'quiet'));
+    }
+
+    async function loadOverview() {
+      const sequence = ++overviewSequence;
+      const active = generation;
+      const data = await api(`/overview?hours=${hours}`);
+      if (sequence !== overviewSequence || active !== generation || selectedView !== 'overview') return;
+      const { summary } = data;
+      setText('overview-meta', `近 ${data.rangeHours} 小时 · 存储 ${data.storageDriver} · 默认通道 ${data.defaultProvider}`);
+      setText('total', number.format(summary.total));
+      setText('received', `待处理 ${number.format(summary.received)}`);
+      setText('accepted', number.format(summary.accepted));
+      setText('failed', number.format(summary.submitFailed + summary.rejected));
+      setText('failed-breakdown', `失败 ${number.format(summary.submitFailed)} / 拒绝 ${number.format(summary.rejected)}`);
+      setText('success-rate', summary.total ? percent.format(summary.successRate) : '—');
+      renderChannels(data.providers);
+      tableRows('by-app', data.byApp.map((entry) => row(
+        mono(entry.appId), count(entry.total), count(entry.accepted), count(entry.submitFailed + entry.rejected), count(entry.received),
+      )), 5, '该时段没有发送记录。');
+      tableRows('errors', data.topErrors.map((entry) => row(mono(entry.errorCode), count(entry.total))), 2, '该时段没有错误。');
+      tableRows('failed-templates', data.failedTemplates.map((entry) => row(
+        mono(entry.templateCode), mono(entry.appId), count(entry.total),
+      )), 3, '该时段没有失败模板。');
+    }
+
+    function fillOptions(select, values, placeholder) {
+      const previous = select.value;
+      const defaultOption = node('option', placeholder);
+      defaultOption.value = '';
+      select.replaceChildren(defaultOption, ...values.map(([key, label]) => {
+        const option = node('option', label);
+        option.value = key;
+        return option;
+      }));
+      if (values.some(([key]) => key === previous)) select.value = previous;
+    }
+
+    async function getConfig() {
+      if (config) return config;
+      const active = generation;
+      const result = await api('/config');
+      if (active === generation) config = result;
+      return result;
+    }
+
+    async function loadAudit() {
+      const active = generation;
+      const sequence = ++listSequence;
+      setText('record-count', '查询中…');
+      const params = new URLSearchParams({ limit: '50' });
+      if (status) params.set('status', status);
+      if ($('app-filter').value) params.set('appId', $('app-filter').value);
+      if ($('search').value.trim()) params.set('query', $('search').value.trim());
+      const [settings, records] = await Promise.all([getConfig(), api(`/messages?${params}`)]);
+      if (sequence !== listSequence || active !== generation || selectedView !== 'audit') return;
+      fillOptions($('app-filter'), settings.apps.map((app) => [app.appId, app.appName || app.appId]), '所有应用');
+      setText('record-count', `${records.length} 条记录`);
+      tableRows('records', records.map((record) => {
+        const link = node('button', record.requestId, 'audit-link mono');
+        link.setAttribute('aria-label', `查看发送详情：${record.requestId}`);
+        const app = node('div', undefined, 'mono');
+        app.append(node('div', record.appId), node('small', record.templateCode));
+        const tr = row(link, app, mono(record.mobileMasked), record.providerName, messageStatus(record.status),
+          mono(record.errorCode), node('time', time(record.createdAt)));
+        tr.addEventListener('click', () => openDetail(record.requestId));
+        return tr;
+      }), 7, '没有符合筛选条件的记录。');
+    }
+
+    function codeBlock(value) {
+      return node('pre', typeof value === 'string' ? value : JSON.stringify(value, null, 2));
+    }
+
+    function detailSection(title, ...content) {
+      const section = node('section', undefined, 'detail-section');
+      section.append(node('h3', title), ...content);
+      return section;
+    }
+
+    async function openDetail(requestId) {
+      const sequence = ++detailSequence;
+      const active = generation;
+      const dialog = $('detail-dialog');
+      const body = $('detail-body');
+      body.replaceChildren(node('p', '正在读取详情…', 'quiet'));
+      if (!dialog.open) dialog.showModal();
+      try {
+        const data = await api(`/messages/${encodeURIComponent(requestId)}`);
+        if (!dialog.open || active !== generation || sequence !== detailSequence) return;
+        const fields = node('dl', undefined, 'grid detail-fields');
+        for (const [label, value] of [
+          ['请求 ID', data.requestId], ['手机号', data.mobileMasked], ['接入应用', data.appId],
+          ['模板码', data.templateCode], ['通道', data.providerName], ['通道请求 ID', data.providerRequestId],
+          ['状态', messageStatus(data.status)], ['错误码', data.errorCode], ['错误说明', data.errorMessage],
+          ['创建时间', time(data.createdAt)], ['受理时间', time(data.acceptedAt)],
+        ]) {
+          const group = node('div');
+          const dd = node('dd');
+          dd.append(value instanceof Node ? value : mono(value));
+          group.append(node('dt', label), dd);
+          fields.append(group);
+        }
+        const attempts = data.attempts.map((entry) => detailSection(`第 ${number.format(entry.attemptNo)} 次 · ${entry.providerName}`,
+          node('p', `${entry.providerCode ?? '—'} · HTTP ${entry.httpStatus ?? '—'} · ${entry.resultStatus}`, 'mono'),
+          node('p', `${time(entry.startedAt)} → ${time(entry.finishedAt)}`, 'mono quiet'),
+          node('p', entry.providerMessage, 'subtle'),
+        ));
+        const logs = data.providerResponseLogs.map((entry) => detailSection(
+          `${entry.providerName} · HTTP ${entry.httpStatus} · ${time(entry.createdAt)}`, codeBlock(entry.responseBody),
+        ));
+        const receipt = data.delivery ? codeBlock(data.delivery) : node('p', '尚未收到回执。', 'quiet');
+        body.replaceChildren(
+          fields,
+          detailSection('渲染内容', codeBlock(data.renderedContent ?? '尚未渲染。')),
+          detailSection('发送尝试', ...(attempts.length ? attempts : [node('p', '没有发送尝试。', 'quiet')])),
+          detailSection('通道响应（脱敏）', ...(logs.length ? logs : [node('p', '没有通道响应。', 'quiet')])),
+          detailSection('最新送达回执', receipt),
+        );
+      } catch (error) {
+        if (dialog.open && active === generation && sequence === detailSequence) {
+          body.replaceChildren(node('p', error.message, 'feedback bad'));
+        }
+      }
+    }
+
+    function openPause(target) {
+      pendingPause = target;
+      const verb = target.paused ? '暂停' : '恢复';
+      setText('pause-title', `${verb}通道发送`);
+      setText('pause-copy', target.paused
+        ? `暂停 ${target.displayName} 后，发往该通道的新请求将被拦截。已提交的短信不受影响。`
+        : `恢复 ${target.displayName} 的人工开关。熔断状态仍由健康检查决定。`);
+      setText('pause-apply', `确认${verb}该通道`);
+      $('pause-dialog').showModal();
+    }
+
+    function updateTemplateHint() {
+      const template = config?.templates.find((entry) => entry.templateCode === $('send-template').value);
+      setText('template-hint', template ? `变量结构：${JSON.stringify(template.varsSchema)}` : '请选择模板以查看变量结构。');
+    }
+
+    async function loadSend() {
+      const active = generation;
+      const [settings, overview] = await Promise.all([getConfig(), api('/overview')]);
+      if (active !== generation || selectedView !== 'send') return;
+      fillOptions($('send-app'), settings.apps.filter((entry) => entry.status === 1).map((entry) => [entry.appId, entry.appName]), '请选择接入应用');
+      fillOptions($('send-template'), settings.templates.filter((entry) => entry.status === 1).map((entry) => [entry.templateCode, entry.templateName]), '请选择模板');
+      fillOptions($('send-provider'), overview.providers.map((entry) => [entry.name, entry.displayName]), '按网关配置自动选择');
+      updateTemplateHint();
+    }
+
+    async function loadConfig() {
+      const active = generation;
+      const settings = await getConfig();
+      if (active !== generation || selectedView !== 'config') return;
+      setText('app-count', `${settings.apps.length} 个应用`);
+      setText('template-count', `${settings.templates.length} 个模板`);
+      tableRows('apps', settings.apps.map((app) => {
+        const name = node('div');
+        name.append(node('div', app.appName), node('small', app.appId, 'mono quiet'));
+        const ips = node('div', undefined, 'row wrap');
+        if (app.allowlistIps.length) {
+          ips.append(...app.allowlistIps.map((ip) => node('span', ip, 'tag mono')));
+        } else {
+          ips.append(node('span', '未限制', 'quiet'));
+        }
+        return row(name, mono(app.defaultProvider), activity(app.status), ips, app.remark);
+      }), 5, '没有注册的接入应用。');
+      tableRows('templates', settings.templates.map((template) => {
+        const name = node('div');
+        name.append(node('div', template.templateName), node('small', template.templateCode, 'mono quiet'));
+        const signature = node('div');
+        signature.append(node('div', template.signName), node('small', template.signatureMode, 'mono quiet'));
+        return row(name, template.contentPattern, signature, mono(template.providerName), codeBlock(template.varsSchema), activity(template.status));
+      }), 6, '没有注册的短信模板。');
+    }
+
+    async function run(task) {
+      const active = generation;
+      const view = selectedView;
+      showNotice();
+      try {
+        await task();
+      } catch (error) {
+        if (authenticated && active === generation && view === selectedView) showNotice(error.message);
+      }
+    }
+
+    async function switchView(view) {
+      if (!authenticated || !views.includes(view)) return;
+      selectedView = view;
+      for (const key of views) $(key).hidden = key !== view;
+      for (const button of $('nav').querySelectorAll('button')) {
+        if (button.dataset.view === view) button.setAttribute('aria-current', 'page');
+        else button.removeAttribute('aria-current');
+      }
+      $('ranges').hidden = view !== 'overview';
+      await run({ overview: loadOverview, audit: loadAudit, send: loadSend, config: loadConfig }[view]);
+    }
+
+    $('login').addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const submit = event.submitter;
+      submit.disabled = true;
+      setText('login-notice', '正在登录…');
+      try {
+        await showConsole(await api('/auth/login', Object.fromEntries(new FormData(event.currentTarget))));
+      } catch (error) {
+        setText('login-notice', error.code === 'ADMIN_UNAUTHORIZED' ? '用户名或密码错误，或管理员登录未配置。' : error.message);
+      } finally {
+        submit.disabled = false;
+      }
+    });
+    $('logout').addEventListener('click', () => run(async () => {
+      await api('/auth/logout', {});
+      showLogin('已安全登出。');
+    }));
+    $('nav').addEventListener('click', (event) => {
+      const view = event.target.closest('button')?.dataset.view;
+      if (!view) return;
+      if (location.hash === `#${view}`) void switchView(view);
+      else location.hash = view;
+    });
+    window.addEventListener('hashchange', () => void switchView(location.hash.slice(1) || 'overview'));
+    $('ranges').addEventListener('click', (event) => {
+      const range = event.target.closest('button')?.dataset.hours;
+      if (!range) return;
+      hours = Number(range);
+      pressGroup($('ranges'), 'hours', hours);
+      void run(loadOverview);
+    });
+    $('refresh').addEventListener('click', () => void run(loadOverview));
+    $('filters').addEventListener('submit', (event) => {
+      event.preventDefault();
+      void run(loadAudit);
+    });
+    $('app-filter').addEventListener('change', () => void run(loadAudit));
+    $('statuses').addEventListener('click', (event) => {
+      const next = event.target.closest('button')?.dataset.status;
+      if (next === undefined) return;
+      status = next;
+      pressGroup($('statuses'), 'status', status);
+      void run(loadAudit);
+    });
+    $('pause-dialog').addEventListener('close', () => {
+      const dialog = $('pause-dialog');
+      const action = dialog.returnValue;
+      dialog.returnValue = '';
+      const target = pendingPause;
+      pendingPause = undefined;
+      if (action !== 'apply' || !target || !authenticated) return;
+      void run(async () => {
+        await api(`/providers/${encodeURIComponent(target.name)}/pause`, { paused: target.paused });
+        if (!authenticated || selectedView !== 'overview') return;
+        await loadOverview();
+        showNotice(`${target.displayName} ${target.paused ? '已暂停发送' : '已解除人工暂停'}。`, 'good');
+        const refreshed = [...$('channels').querySelectorAll('button')].find((button) => button.getAttribute('aria-label')?.endsWith(`：${target.displayName}`));
+        (refreshed ?? $('refresh')).focus();
+      });
+    });
+    const detail = $('detail-dialog');
+    detail.addEventListener('click', (event) => {
+      if (event.target !== detail) return;
+      const bounds = detail.getBoundingClientRect();
+      if (event.clientX < bounds.left || event.clientX > bounds.right || event.clientY < bounds.top || event.clientY > bounds.bottom) detail.close();
+    });
+    detail.addEventListener('close', () => {
+      const action = detail.returnValue;
+      detail.returnValue = '';
+      ++detailSequence;
+      $('detail-body').replaceChildren();
+      if (action === 'dismiss') showNotice();
+    });
+    $('send-template').addEventListener('change', updateTemplateHint);
+    $('send-form').addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const active = generation;
+      const fields = Object.fromEntries(new FormData(event.currentTarget));
+      const result = $('send-result');
+      let vars;
+      try {
+        vars = JSON.parse(fields.vars);
+        if (!vars || typeof vars !== 'object' || Array.isArray(vars)) throw new Error();
+      } catch {
+        result.replaceChildren(node('p', '模板变量必须是有效的 JSON 对象。', 'feedback bad'));
+        $('send-form').elements.vars.focus();
+        return;
+      }
+      const submit = event.submitter;
+      submit.disabled = true;
+      result.replaceChildren(node('p', '正在提交，请勿重复发送。', 'quiet'));
+      const auditLink = (requestId) => {
+        const button = node('button', '查看发送审计', 'audit-link');
+        button.addEventListener('click', () => openDetail(requestId));
+        return button;
+      };
+      try {
+        const { appId, templateCode, mobile, provider } = fields;
+        const data = await api('/test-send', { appId, templateCode, mobile, vars, provider: provider || undefined });
+        if (active !== generation) return;
+        result.replaceChildren(messageStatus(data.status), codeBlock(data), auditLink(data.requestId));
+      } catch (error) {
+        if (active !== generation) return;
+        result.replaceChildren(node('p', error.message, 'feedback bad'));
+        if (error.code) result.append(mono(error.code));
+        if (error.data?.requestId) result.append(auditLink(error.data.requestId));
+      } finally {
+        submit.disabled = false;
+      }
+    });
+
+    try {
+      await showConsole(await api('/auth/me'));
+    } catch (error) {
+      showLogin(error.code === 'ADMIN_UNAUTHORIZED' ? '请登录后查看运行数据。' : error.message);
+      $('login').elements.username.focus();
+    }
+  </script>
+</body>
+</html>

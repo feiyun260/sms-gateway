@@ -7,6 +7,7 @@ import type { RequestContext } from './middlewares/request-context.ts';
 import { createProviderRegistryFromEnv } from './providers/factory.ts';
 import type { ProviderRegistry } from './providers/registry.ts';
 import type { GatewayRepositories } from './repositories/types.ts';
+import { adminRoutes, serveAdminPage } from './routes/admin.ts';
 import { apiV1Routes } from './routes/api-v1.ts';
 import { healthRoutes } from './routes/health.ts';
 import { openApiRoutes } from './routes/openapi.ts';
@@ -60,5 +61,8 @@ export function createApp({ env, repositories, providerRegistry, clock = Date.no
   })));
   app.route('/', openApiRoutes());
   app.route('/api/v1', apiV1Routes(messages, security, delivery, env.DELIVERY_WEBHOOK_SECRET));
+  app.get('/admin', serveAdminPage);
+  app.get('/admin/', serveAdminPage);
+  app.route('/api/admin', adminRoutes({ env, repositories, registry, messages, health, clock }));
   return app;
 }
