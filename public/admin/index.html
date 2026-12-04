@@ -11,8 +11,8 @@
       --surface: #FFFFFF;
       --line: #E5E7EB;
       --ink: #18181B;
-      --muted: #52525B;
-      --quiet: #71717A;
+      --muted: #4B5563;
+      --quiet: #5A6270;
       --accent: #0F766E;
       --accent-hover: #115E59;
       --accent-bg: #EDF7F5;
@@ -102,9 +102,21 @@
     .kpis { grid-template-columns: repeat(4, minmax(0, 1fr)); }
     .kpi { display: grid; gap: 2px; padding: 15px 17px; }
     .kpi-value { font-size: clamp(1.375rem, 1.1rem + 1vw, 1.75rem); font-weight: 700; font-variant-numeric: tabular-nums; }
-    .channel-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 245px), 1fr)); }
-    .channel { display: grid; gap: 12px; padding: 14px 15px; align-content: start; }
-    .channel-foot { border-top: 1px solid var(--line); padding-top: 10px; }
+    .channel-list { display: grid; }
+    .channel-row {
+      display: grid;
+      grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr) auto;
+      align-items: center;
+      gap: 12px 20px;
+      padding: 14px 16px;
+      border-bottom: 1px solid var(--line);
+    }
+    .channel-row:last-child { border-bottom: 0; }
+    .channel-identity { display: grid; gap: 6px; min-width: 0; }
+    .channel-meta { display: grid; gap: 4px; min-width: 0; }
+    .channel-controls { display: flex; align-items: center; gap: 10px; justify-content: flex-end; }
+    .channel-code { font-size: .84rem; color: var(--quiet); }
+    .mobile-scroll-hint { display: none; font-size: .82rem; color: var(--quiet); }
     .status, .tag {
       display: inline-flex; align-items: center; gap: 6px; max-width: 100%;
       padding: 2px 8px; border-radius: 5px; background: var(--canvas); color: var(--muted); font-size: .86rem;
@@ -120,7 +132,9 @@
     table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: .93rem; text-align: left; }
     th, td { padding: 10px 16px; border-bottom: 1px solid var(--line); vertical-align: middle; overflow-wrap: normal; }
     thead th { position: sticky; top: 0; z-index: 1; color: var(--muted); background: #FAFAFB; white-space: nowrap; }
+    .audit-table th, .audit-table td { padding: 8px 14px; }
     .audit-table td { white-space: nowrap; }
+    .audit-table .audit-link { min-height: 36px; padding-block: 4px; }
     .audit-table .wide-cell { white-space: normal; overflow-wrap: anywhere; }
     tbody tr:last-child td { border-bottom: 0; }
     .audit-table:not(:has(.empty)) tr:hover td { background: #FAFAFB; cursor: pointer; }
@@ -154,12 +168,45 @@
     @container (width < 640px) {
       th, td { padding-inline: 12px; }
       .wide-cell { min-width: 10rem; }
-      .audit-table { min-width: 780px; }
       table:not(.audit-table) td { white-space: nowrap; }
+      .audit-table { min-width: 0; width: 100%; display: block; }
+      .audit-table thead { display: none; }
+      .audit-table tbody { display: grid; }
+      .audit-table tr {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        gap: 4px 10px;
+        padding: 12px 14px;
+        border-bottom: 1px solid var(--line);
+      }
+      .audit-table tr:last-child { border-bottom: 0; }
+      .audit-table td {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        padding: 0;
+        border: 0;
+        min-width: 0;
+        white-space: normal;
+        overflow-wrap: anywhere;
+      }
+      .audit-table td[data-col="id"] { grid-column: 1; }
+      .audit-table td[data-col="status"] { grid-column: 2; justify-content: flex-end; }
+      .audit-table td[data-col="mobile"] { grid-column: 1; grid-row: 2; font-size: .92rem; }
+      .audit-table td[data-col="provider"] { grid-column: 2; grid-row: 2; justify-content: flex-end; color: var(--quiet); font-size: .85rem; }
+      .audit-table td[data-col="app"] { grid-column: 1 / -1; color: var(--muted); font-size: .86rem; }
+      .audit-table td[data-col="app"] > div { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }
+      .audit-table td[data-col="error"] { grid-column: 1 / -1; color: var(--bad); font-size: .85rem; }
+      .audit-table td[data-col="error"][data-empty="true"] { display: none; }
+      .audit-table td[data-col="time"] { grid-column: 1 / -1; color: var(--quiet); font-size: .82rem; }
+      .audit-table .audit-link { min-height: 44px; padding-inline: 0; font-weight: 650; }
+      .audit-table td.empty { grid-column: 1 / -1; padding: 14px 0; }
     }
     @media (max-width: 900px) {
       .split { grid-template-columns: minmax(0, 1fr); }
       .topbar nav { order: 3; flex-basis: 100%; }
+      .channel-row { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+      .channel-controls { justify-content: space-between; }
     }
     @media (max-width: 600px) {
       .topbar { gap: 4px; }
@@ -172,9 +219,11 @@
       .kpi { padding: 11px; }
       .grid, .stack { gap: 12px; }
       main { padding-top: 16px; }
-      .filters .segments { width: 100%; }
+      .filters .segments { width: 100%; order: 1; }
       .filters .segments button { flex: 1; padding-inline: 4px; }
-      .filters select { flex: 1 1 8rem; }
+      .filters input { flex: 1 0 100%; order: 2; }
+      .filters select { flex: 1 1 0; order: 3; }
+      .filters button[type="submit"] { flex: 0 0 auto; min-width: 88px; order: 4; }
       .form-grid { grid-template-columns: minmax(0, 1fr); }
       .detail-fields { grid-template-columns: minmax(0, 1fr); }
     }
@@ -240,7 +289,7 @@
         </div>
         <section class="panel" aria-labelledby="channels-title">
           <div class="section-head row between"><h2 id="channels-title">通道运行健康</h2><small id="channel-count"></small></div>
-          <div id="channels" class="grid channel-grid pad"></div>
+          <div id="channels" class="channel-list"></div>
         </section>
         <div class="grid split">
           <section class="panel">
@@ -279,10 +328,10 @@
             <input id="search" type="search" maxlength="128" placeholder="请求 ID / 手机号尾号 / 模板码" aria-label="搜索请求 ID、手机号尾号或模板码">
             <button type="submit">查询</button>
           </form>
-          <div class="section-head row between"><h2 id="records-title">发送记录</h2><small id="record-count" role="status"></small></div>
+          <div class="section-head row wrap between"><h2 id="records-title">发送记录</h2><div class="row"><small class="mobile-scroll-hint">左滑查看完整列</small><small id="record-count" role="status"></small></div></div>
           <div class="table-wrapper" tabindex="0" role="region" aria-labelledby="records-title">
             <table class="audit-table">
-              <thead><tr><th scope="col" class="wide-cell">请求 ID</th><th scope="col">应用 / 模板</th><th scope="col">手机号</th><th scope="col">通道</th><th scope="col">状态</th><th scope="col">错误码</th><th scope="col" class="wide-cell">创建时间</th></tr></thead>
+              <thead><tr><th scope="col" class="wide-cell">请求 ID</th><th scope="col">状态</th><th scope="col">手机号</th><th scope="col">应用 / 模板</th><th scope="col">通道</th><th scope="col">错误码</th><th scope="col" class="wide-cell">创建时间</th></tr></thead>
               <tbody id="records"></tbody>
             </table>
           </div>
@@ -498,13 +547,17 @@
     function renderChannels(providers) {
       setText('channel-count', `${providers.length} 个已注册通道`);
       $('channels').replaceChildren(...providers.map(({ name, displayName, capabilities, health }) => {
-        const card = node('article', undefined, 'panel channel');
-        const title = node('div', undefined, 'row wrap between');
+        const item = node('article', undefined, 'channel-row');
+        const identity = node('div', undefined, 'channel-identity');
+        const nameRow = node('div', undefined, 'row wrap');
+        nameRow.append(node('h3', displayName));
+        if (displayName.toLowerCase() !== name.toLowerCase()) {
+          nameRow.append(node('span', name, 'mono channel-code'));
+        }
         const state = health.global.state;
         const availability = health.paused ? chip('人工暂停', 'warn')
           : state === 'open' ? chip('暂不可用', 'bad')
             : state === 'half_open' ? chip('探测中', 'warn') : chip('可发送', 'good');
-        title.append(node('h3', displayName), availability);
         const activeCircuits = Object.entries(health.templates).filter(([, circuit]) => circuit.state !== 'closed');
         const badges = node('div', undefined, 'row wrap');
         for (const [key, label] of [
@@ -513,20 +566,21 @@
           if (capabilities[key]) badges.append(node('span', label, 'tag'));
         }
         if (!badges.childNodes.length) badges.append(node('span', '仅发送', 'tag'));
-        const report = node('div', undefined, 'stack');
-        report.append(node('p', `熔断：${circuits[state] ?? state}${state === 'open' ? ` · 至 ${time(health.global.openUntil)}` : ''}`, 'subtle'));
+        identity.append(nameRow, badges);
+        const meta = node('div', undefined, 'channel-meta');
+        meta.append(node('p', `熔断：${circuits[state] ?? state}${state === 'open' ? ` · 至 ${time(health.global.openUntil)}` : ''}`, 'subtle'));
         if (activeCircuits.length) {
-          report.append(node('small', `模板熔断：${activeCircuits.map(([code, circuit]) => `${code}（${circuits[circuit.state]}）`).join('、')}`));
+          meta.append(node('small', `模板熔断：${activeCircuits.map(([code, circuit]) => `${code}（${circuits[circuit.state]}）`).join('、')}`));
         }
-        const footer = node('div', undefined, 'channel-foot row wrap between');
+        const controls = node('div', undefined, 'channel-controls');
         const action = node('button', health.paused ? '恢复发送' : '暂停发送');
         action.setAttribute('aria-label', `${action.textContent}：${displayName}`);
         action.addEventListener('click', () => openPause({ name, displayName, paused: !health.paused }));
-        footer.append(mono(name), action);
-        card.append(title, badges, report, footer);
-        return card;
+        controls.append(availability, action);
+        item.append(identity, meta, controls);
+        return item;
       }));
-      if (!providers.length) $('channels').append(node('p', '没有已注册的通道。', 'quiet'));
+      if (!providers.length) $('channels').append(node('p', '没有已注册的通道。', 'quiet pad'));
     }
 
     async function loadOverview() {
@@ -589,8 +643,13 @@
         link.setAttribute('aria-label', `查看发送详情：${record.requestId}`);
         const app = node('div', undefined, 'mono');
         app.append(node('div', record.appId), node('small', record.templateCode));
-        const tr = row(link, app, mono(record.mobileMasked), record.providerName, messageStatus(record.status),
+        const tr = row(link, messageStatus(record.status), mono(record.mobileMasked), app, record.providerName,
           mono(record.errorCode), node('time', time(record.createdAt)));
+        const cols = ['id', 'status', 'mobile', 'app', 'provider', 'error', 'time'];
+        [...tr.children].forEach((td, index) => {
+          td.dataset.col = cols[index];
+          if (cols[index] === 'error' && !record.errorCode) td.dataset.empty = 'true';
+        });
         tr.addEventListener('click', () => openDetail(record.requestId));
         return tr;
       }), 7, '没有符合筛选条件的记录。');
