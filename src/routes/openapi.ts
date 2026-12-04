@@ -129,8 +129,19 @@ const spec = {
     '/api/v1/webhooks/delivery/{provider}': {
       post: {
         summary: 'Ingest provider-specific delivery receipts',
-        parameters: [parameter('provider', 'path', identifierSchema)],
-        requestBody: { required: true, content: content(z.unknown()) },
+        description: 'When DELIVERY_WEBHOOK_SECRET is configured, provide the token in the header or query. Provider-specific signature requirements still apply.',
+        parameters: [
+          parameter('provider', 'path', identifierSchema),
+          { name: 'x-webhook-token', in: 'header', schema: { type: 'string' } },
+          { name: 'token', in: 'query', schema: { type: 'string' } },
+        ],
+        requestBody: {
+          required: true,
+          content: {
+            ...content(z.unknown()),
+            'application/x-www-form-urlencoded': { schema: schema(z.record(z.string(), z.string())) },
+          },
+        },
         responses: {
           200: response('Delivery receipts processed', success(z.object({
             received: z.number().int(),
@@ -138,6 +149,7 @@ const spec = {
             unmatched: z.number().int(),
           }))),
           400: response('Invalid receipt payload', error),
+          401: response('Invalid webhook token or provider signature', error),
           404: response('Provider not found or webhook unsupported', error),
           413: response('Request body exceeds the size limit', error),
           429: rateLimit,

@@ -4,8 +4,8 @@ import { errorHandler } from './middlewares/error-handler.ts';
 import { ipRateLimit } from './middlewares/ip-rate-limit.ts';
 import { requestContext } from './middlewares/request-context.ts';
 import type { RequestContext } from './middlewares/request-context.ts';
-import { MockSmsProvider } from './providers/mock/adapter.ts';
-import { ProviderRegistry } from './providers/registry.ts';
+import { createProviderRegistryFromEnv } from './providers/factory.ts';
+import type { ProviderRegistry } from './providers/registry.ts';
 import type { GatewayRepositories } from './repositories/types.ts';
 import { apiV1Routes } from './routes/api-v1.ts';
 import { healthRoutes } from './routes/health.ts';
@@ -29,10 +29,7 @@ interface AppOptions {
 }
 
 export function createApp({ env, repositories, providerRegistry, clock = Date.now, healthGate }: AppOptions) {
-  const registry = providerRegistry ?? new ProviderRegistry();
-  if (!providerRegistry && env.NODE_ENV !== 'production') {
-    registry.register(new MockSmsProvider({ clock }));
-  }
+  const registry = providerRegistry ?? createProviderRegistryFromEnv(env, { clock });
   const health = healthGate ?? new ProviderHealthGate(
     env.CIRCUIT_BREAKER_FAILURE_THRESHOLD,
     env.CIRCUIT_BREAKER_OPEN_MS,
@@ -62,6 +59,6 @@ export function createApp({ env, repositories, providerRegistry, clock = Date.no
     circuitBreakers: health.snapshot(),
   })));
   app.route('/', openApiRoutes());
-  app.route('/api/v1', apiV1Routes(messages, security, delivery));
+  app.route('/api/v1', apiV1Routes(messages, security, delivery, env.DELIVERY_WEBHOOK_SECRET));
   return app;
 }

@@ -1,19 +1,9 @@
-import { requirePostgresUrl } from './env.ts';
+import { assertDefaultProviderConfig } from '../providers/factory.ts';
+import { isPlaceholder, requirePostgresUrl } from './env.ts';
 import type { AppEnv } from './env.ts';
 
-const placeholders = new Set([
-  'change_me',
-  'change_me_in_production',
-  'replace_me',
-  'admin',
-  '123456',
-  'password',
-  'replace_me_with_a_long_random_secret_value',
-]);
-
 function isUnsafe(value: string, minimumLength: number): boolean {
-  const normalized = value.trim().toLowerCase();
-  return normalized.length < minimumLength || placeholders.has(normalized);
+  return value.trim().length < minimumLength || isPlaceholder(value);
 }
 
 export function assertRuntimeSafety(env: AppEnv): void {
@@ -34,4 +24,5 @@ export function assertRuntimeSafety(env: AppEnv): void {
   if (env.STORAGE_DRIVER === 'postgres') {
     requirePostgresUrl(env.DATABASE_URL);
   }
+  assertDefaultProviderConfig(env);
 }

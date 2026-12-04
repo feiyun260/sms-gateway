@@ -7,6 +7,15 @@ import { identifierSchema } from '../utils/validation.ts';
 
 const limitSchema = z.number().int().min(1).max(1000).optional();
 
+function normalizePhone(phone: string): string {
+  const compact = phone.replace(/[\s-]/g, '');
+  // 补上大陆区号，再去掉国际格式的加号，以免混同 +1 与大陆本地号。
+  if (/^1[3-9]\d{9}$/.test(compact)) {
+    return `86${compact}`;
+  }
+  return compact.replace(/^\+(?=\d+$)/, '');
+}
+
 export class DeliveryReportService {
   private readonly repositories: GatewayRepositories;
   private readonly registry: ProviderRegistry;
@@ -20,7 +29,7 @@ export class DeliveryReportService {
     let upserted = 0;
     for (const report of reports) {
       const request = await this.repositories.requestRepository.findByProviderRequestId(report.providerRequestId, providerName);
-      if (!request || request.mobile !== report.phone) {
+      if (!request || normalizePhone(request.mobile) !== normalizePhone(report.phone)) {
         continue;
       }
       await this.repositories.deliveryReportRepository.upsert({ ...report, providerName, requestId: request.requestId });

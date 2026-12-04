@@ -1,3 +1,4 @@
+import { createHash, timingSafeEqual } from 'node:crypto';
 import { Hono } from 'hono';
 import type { Context } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
@@ -19,8 +20,18 @@ function success<T>(context: Context<RequestContext>, code: string, data: T, sta
   return context.json({ ok: true, code, requestId: context.get('requestId'), data }, status);
 }
 
-export function apiV1Routes(messages: MessageService, security: SecurityService, delivery: DeliveryReportService) {
+function tokenDigest(token: string): Buffer {
+  return createHash('sha256').update(token).digest();
+}
+
+export function apiV1Routes(
+  messages: MessageService,
+  security: SecurityService,
+  delivery: DeliveryReportService,
+  webhookSecret?: string,
+) {
   const router = new Hono<RequestContext>();
+  const expectedToken = webhookSecret ? tokenDigest(webhookSecret) : undefined;
   router.use('*', bodyLimit({
     maxSize: 256 * 1024,
     onError: () => { throw clientError(413, 'PAYLOAD_TOO_LARGE', 'Request body is too large'); },
@@ -43,10 +54,21 @@ export function apiV1Routes(messages: MessageService, security: SecurityService,
   });
 
   router.post('/webhooks/delivery/:provider', async (context) => {
+    if (expectedToken) {
+      const token = context.req.header('x-webhook-token') ?? context.req.query('token');
+      if (token === undefined || !timingSafeEqual(tokenDigest(token), expectedToken)) {
+        throw clientError(401, 'INVALID_WEBHOOK_TOKEN', 'Invalid webhook token');
+      }
+    }
+
     const rawBody = await context.req.text();
+    const mediaType = context.req.header('content-type')?.split(';', 1)[0].trim().toLowerCase();
+    const body = mediaType === 'application/x-www-form-urlencoded'
+      ? Object.fromEntries(new URLSearchParams(rawBody))
+      : parseJson(rawBody);
     const result = await delivery.handleWebhook(context.req.param('provider'), {
       rawBody,
-      body: parseJson(rawBody),
+      body,
       headers: context.req.header(),
     });
     return success(context, 'OK', result);

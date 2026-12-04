@@ -23,7 +23,13 @@ test("repository baseline and governance files exist", () => {
 });
 
 test("GET /healthz reports the configured storage and provider", async () => {
-  const env = loadEnv({ NODE_ENV: "test", STORAGE_DRIVER: "sqlite", SQLITE_PATH: ":memory:", SMS_PROVIDER: "webhook" });
+  const env = loadEnv({
+    NODE_ENV: "test",
+    STORAGE_DRIVER: "sqlite",
+    SQLITE_PATH: ":memory:",
+    SMS_PROVIDER: "webhook",
+    WEBHOOK_CONFIG_JSON: JSON.stringify({ url: "https://example.invalid/sms", bodyTemplate: {} }),
+  });
   const { repositories, close } = await createRepositories(env);
   try {
     const app = createApp({ env, repositories });

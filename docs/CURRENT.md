@@ -2,13 +2,16 @@
 
 本文件是仓库唯一现行基线。外部契约、目录职责、存储或通道规划变化时，须与代码在同一次提交更新。
 
-## M2 HTTP 契约
+## HTTP 契约
 
-M2 在 Node.js 26、Hono、Zod v4 和 Drizzle 存储底座上提供鉴权发信、查单、回执和风控。仅注册模拟通道，不发送真实短信；暂无管理 HTTP 路由。
+网关提供鉴权发信、查单、回执和风控。暂无管理 HTTP 路由。
 
 - `POST /api/v1/messages/send`：JSON 对象需提供 `appId`、`timestamp`（整数 Unix **秒**）、`nonce`、`requestId`、`templateCode`、`mobile`、`vars`、`signature`；可选 `provider`。`vars` 是字符串、数字或布尔值的键值对象。通道优先级：请求 → 模板 → 应用 → `SMS_PROVIDER`；未注册的通道不自动降级。
 - `GET /api/v1/messages/:requestId`：用 `X-App-Id`、`X-Timestamp`、`X-Nonce`、`X-Signature` 鉴权，只能查询本应用记录并返回最新可用回执。返回 `404` 不区分不存在和归属其他应用。
-- `POST /api/v1/webhooks/delivery/:provider`：由适配器验证并解释回调，按通道及厂商请求号匹配，并返回 `received`、`upserted`、`unmatched` 计数。开发用 `mock` 接受 JSON 数组，每项含 `providerRequestId`、`phone`、`deliveryStatus`（`delivered` / `failed` / `pending`）；可选 `receiveTime`（ISO 8601）、`smsCount`、`diffStatus`。模拟回调不验签，不可用作真实回执来源；生产不注册 mock。
+- `POST /api/v1/webhooks/delivery/:provider` 接受 `application/json` 和 `application/x-www-form-urlencoded`。适配器收到原始正文与解析结果，表单字段以字符串传入。网关按通道和厂商请求号定位原请求，再比对手机号，并返回 `received`、`upserted`、`unmatched`。比对时忽略空白和短横线，大陆手机号的本地格式、`+86` 和 `86` 格式等价，国际号码带 `+` 和纯数字的格式等价。
+- 配置 `DELIVERY_WEBHOOK_SECRET` 后，所有回执必须通过令牌校验，缺失或错误时返回 `401 INVALID_WEBHOOK_TOKEN`。优先使用 `x-webhook-token` 请求头，未提供请求头时读取 `?token=`。优先使用请求头，查询参数可能进入反向代理访问日志。
+- 配置 `TWILIO_WEBHOOK_URL` 后，Twilio 回调还必须通过 `X-Twilio-Signature` 校验。若 Twilio 通过查询参数传送令牌，应将参数包含在 `TWILIO_WEBHOOK_URL` 的完整公开 URL 中，使验签使用与 Twilio 一致的 URL。
+- 开发用 `mock` 接受 JSON 数组，每项含 `providerRequestId`、`phone`、`deliveryStatus`（`delivered` / `failed` / `pending`）。可选 `receiveTime`（ISO 8601）、`smsCount`、`diffStatus`。模拟适配器不做厂商验签，生产默认不注册。
 - `GET /healthz`：保留 M1 的 `ok`、`status`、`storageDriver`、`defaultProvider`，新增 `providers` 和 `circuitBreakers`，不逐次探测数据库或供应商。
 - `GET /openapi.json`：返回 OpenAPI 3.1 文档。
 
@@ -41,7 +44,7 @@ M2 在 Node.js 26、Hono、Zod v4 和 Drizzle 存储底座上提供鉴权发信�
 | `src/repositories/seed-data.ts` | 仅供开发和测试使用的脱敏示例 |
 | `src/routes/`、`src/middlewares/` | Hono 路由、请求上下文、IP 限流、错误响应及 OpenAPI |
 | `src/services/` | 鉴权、模板、发信编排、回执、风控及管理员会话 |
-| `src/providers/` | 通道契约、注册表及模拟适配器 |
+| `src/providers/` | 通道契约、注册表、环境配置工厂及适配器 |
 | `src/utils/` | 共享错误、签名、哈希、脱敏及结构化日志 |
 | `scripts/`、`tests/` | 迁移、脱敏检查、冒烟测试、单测与共享存储契约测试 |
 
@@ -68,17 +71,28 @@ M2 在 Node.js 26、Hono、Zod v4 和 Drizzle 存储底座上提供鉴权发信�
 
 统计时间范围为左闭右开 `[since, until)`，失败包括 `submit_failed` 和 `rejected`。最近请求支持按应用、状态和厂商过滤；文本检索按请求 ID、手机号和模板编码做区分大小写的字面匹配，手机号专用查询支持全号与尾号。`SEED_DEMO_DATA` 启用时，只在对应表为空时写入示例应用和模板，不覆盖已有配置。
 
-## 首批通道
+## M3 首批通道
 
-- `mock`：M2 已实现本地模拟发送、回调和拉取。后续通道尚未实现。
-- `webhook`：通用 HTTP 通道。
-- `aliyun`、`tencent`、`huawei`：阿里云、腾讯云、华为云。
-- `yunpian`、`chuanglan`：云片、创蓝。
-- `twilio`、`aws-sns`、`vonage`：国际通道。
+10 个可插拔通道均已实现并接入统一工厂。`mock` 支持离线发送、回调和拉取联调。`aliyun`、`tencent`、`huawei`、`yunpian`、`chuanglan`、`twilio`、`aws-sns`、`vonage` 已按接入时的官方协议实现，`webhook` 按配置对接通用 HTTP 协议。9 个非模拟通道均有模拟单测覆盖，真账号实发和真实回执联调待验证。
+
+工厂自动注册配置完整的通道。`SMS_PROVIDER` 所选通道缺配置时启动报错，提示所需变量名。其他通道配置不完整时不注册。生产启动拒绝默认通道的空必填项和常见占位值。
+
+| 通道 | 注册所需环境变量 |
+| --- | --- |
+| `aliyun` | `ALIYUN_ACCESS_KEY_ID`、`ALIYUN_ACCESS_KEY_SECRET`、`ALIYUN_SIGN_NAME` |
+| `tencent` | `TENCENT_SECRET_ID`、`TENCENT_SECRET_KEY`、`TENCENT_SMS_SDK_APP_ID`、`TENCENT_REGION` |
+| `huawei` | `HUAWEI_APP_KEY`、`HUAWEI_APP_SECRET`、`HUAWEI_SENDER`、`HUAWEI_ENDPOINT` |
+| `yunpian` | `YUNPIAN_API_KEY` |
+| `chuanglan` | `CHUANGLAN_ACCOUNT`、`CHUANGLAN_PASSWORD` |
+| `twilio` | `TWILIO_ACCOUNT_SID`、`TWILIO_AUTH_TOKEN`，以及 `TWILIO_FROM` 或 `TWILIO_MESSAGING_SERVICE_SID` |
+| `aws-sns` | `AWS_SNS_REGION`、`AWS_SNS_ACCESS_KEY_ID`、`AWS_SNS_SECRET_ACCESS_KEY` |
+| `vonage` | `VONAGE_API_KEY`、`VONAGE_API_SECRET`、`VONAGE_FROM` |
+| `webhook` | `WEBHOOK_CONFIG_JSON`，至少包含 HTTP(S) `url` 与对象 `bodyTemplate` |
 
 ## 环境变量与验证
 
 - `.env.example` 提供完整变量清单与脱敏占位值；运行时解析器以 `src/config/env.ts` 为准。示例文件不会被自动加载，可用 `node --env-file=.env src/server.ts` 显式载入。
+- `PROVIDER_TIMEOUT_MS` 是 HTTP 通道请求超时，默认 10000 毫秒。通用 Webhook 的 `WEBHOOK_CONFIG_JSON` 可单独配置 `timeoutMs`，完整配置结构见 `WebhookProviderConfig`。可选端点、签名、回调地址及会话令牌等变量见 `.env.example`。
 - `TRUST_PROXY` 默认关闭；它和 `SEED_DEMO_DATA` 接受 `true` / `1` 与 `false` / `0`。不显式设置种子开关时，非生产启用、生产禁用。
 - 生产启动禁止 `mock`、`memory`、空值或弱占位管理凭据；管理员密码至少 8 字符、会话密钥至少 24 字符；PostgreSQL 必须提供 `postgres://` 或 `postgresql://` URL。
 - `npm run check` 顺序运行开源脱敏扫描、TypeScript 检查和 Node 测试。默认验证 Memory、内存 SQLite、临时文件 SQLite 写入并重开以及 `/healthz`。可将 `TEST_DATABASE_URL` 指向**已迁移的空白一次性本地 PostgreSQL 测试库**，让共享套件额外验证 PostgreSQL；该套件会写入测试数据，不得指向业务数据库。

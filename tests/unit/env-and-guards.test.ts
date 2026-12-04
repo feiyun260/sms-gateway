@@ -6,6 +6,7 @@ import { assertRuntimeSafety } from '../../src/config/runtime-guards.ts';
 const production = loadEnv({
   NODE_ENV: 'production',
   SMS_PROVIDER: 'webhook',
+  WEBHOOK_CONFIG_JSON: JSON.stringify({ url: 'https://example.invalid/sms', bodyTemplate: {} }),
   ADMIN_PASSWORD: 'fixture-password-only',
   ADMIN_SESSION_SECRET: 'fixture-session-value-not-for-deployment',
 });
